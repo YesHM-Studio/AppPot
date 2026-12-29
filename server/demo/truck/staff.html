@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>직원 전용</title>
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/shop.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/site.js"></script>
+</head>
+<body class="staff">
+
+<!-- 들어가기 -->
+<main class="st-login" id="stLogin" hidden>
+  <div class="st-brand">
+    <a href="index.html"><img class="lg" src="assets/logo-white.svg" alt="첫 화면" width="1129" height="220"></a>
+    <p>연락받기 신청을<br>한곳에서 확인합니다.</p>
+    <span class="mark" aria-hidden="true"><img src="assets/logo-white.svg" alt="" width="1129" height="220"></span>
+  </div>
+  <div class="st-side">
+    <form class="st-form" id="stForm" autocomplete="off">
+      <h1>직원 전용</h1>
+      <p>비밀번호를 입력해 주세요.</p>
+      <div class="field">
+        <label for="stPw">비밀번호</label>
+        <div class="st-pw"><input id="stPw" type="password" autocomplete="current-password" required><button type="button" id="stEye" aria-pressed="false">보기</button></div>
+      </div>
+      <p class="st-err" id="stErr" role="alert" hidden>비밀번호가 맞지 않습니다.</p>
+      <p class="demo-hint" id="stDemo" hidden>미리보기 비밀번호는 1234예요.</p>
+      <button type="submit" class="btn primary big block">들어가기</button>
+      <a class="st-back" href="index.html">사이트로 돌아가기</a>
+    </form>
+  </div>
+</main>
+
+<!-- 연락받기 신청 목록 -->
+<header class="st-top" id="stTop" hidden>
+  <div class="st-wrap st-top-row">
+    <a class="st-logo" href="index.html"><img src="assets/logo.svg" alt="첫 화면" width="1129" height="220"></a>
+    <b>직원 전용</b>
+    <button type="button" class="st-out" id="stOut">로그아웃</button>
+  </div>
+</header>
+
+<main class="st-wrap st-main" id="stMain" hidden>
+  <div class="st-h">
+    <h1>연락받기 신청</h1>
+    <p id="stSum"></p>
+  </div>
+  <div class="chips st-tabs" id="stTabs"></div>
+  <div class="st-list" id="stList"></div>
+</main>
+
+<script>
+  var $ = function (id) { return document.getElementById(id); };
+  var filter = 'all';
+  // 빈 목록 그림: 말풍선 안에 수화기
+  var EMPTY_ART = '<svg class="art" viewBox="0 0 160 124" width="160" height="124" aria-hidden="true">' +
+    '<rect x="26" y="34" width="92" height="62" rx="16" fill="#D3E6FF"/>' +
+    '<path d="M22 20a16 16 0 0 1 16-16h84a16 16 0 0 1 16 16v50a16 16 0 0 1-16 16H74l-22 20c-3 2.6-7 .6-7-3.2V86h-7a16 16 0 0 1-16-16z" fill="#3182F6"/>' +
+    '<path d="M68.6 28.5l5.3-1.5a3.4 3.4 0 0 1 4 2l2.5 5.9a3.4 3.4 0 0 1-1 4l-3 2.5a16.6 16.6 0 0 0 8 8l2.5-3a3.4 3.4 0 0 1 4-1l5.9 2.5a3.4 3.4 0 0 1 2 4l-1.5 5.3a3.4 3.4 0 0 1-3.3 2.5C78.2 59.700 65.300 46.800 65.300 31.800a3.4 3.4 0 0 1 3.300-3.300z" fill="#fff"/>' +
+    '<circle cx="134" cy="14" r="5" fill="#FEE500"/><circle cx="12" cy="62" r="4" fill="#B5D4FF"/><circle cx="146" cy="96" r="6" fill="#D3E6FF"/></svg>';
+
+  // 로그인하면 서버가 12시간짜리 로그인 표를 준다. 탭을 닫으면 지워진다.
+  function tok() { try { return sessionStorage.getItem('staffTok') || ''; } catch (e) { return ''; } }
+  function setTok(v) { try { v ? sessionStorage.setItem('staffTok', v) : sessionStorage.removeItem('staffTok'); } catch (e) {} }
+  function api(method, path, body) {
+    if (SHOP.demo) return DEMO_LEADS.api(method, path, body);
+    return fetch(LEADS_API + path, { method: method, headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok() }, body: body ? JSON.stringify(body) : undefined })
+      .then(function (r) {
+        if (r.status === 401 && path !== '/login') { setTok(''); show(); throw new Error('login'); }
+        return r.json().then(function (d) { if (!r.ok) { var er = new Error(d.error || r.status); er.status = r.status; throw er; } return d; });
+      });
+  }
+  function show() {
+    var ok = !!tok();
+    document.body.classList.toggle('in', ok);
+    $('stLogin').hidden = ok; $('stMain').hidden = !ok; $('stTop').hidden = !ok;
+    if (ok) load(); else $('stPw').focus();
+  }
+
+  $('stEye').onclick = function () {
+    var on = $('stPw').type === 'password';
+    $('stPw').type = on ? 'text' : 'password';
+    this.textContent = on ? '숨기기' : '보기'; this.setAttribute('aria-pressed', on ? 'true' : 'false');
+  };
+  $('stPw').oninput = function () { $('stErr').hidden = true; };
+  $('stForm').onsubmit = function (e) {
+    e.preventDefault();
+    var btn = e.target.querySelector('[type="submit"]');
+    if (btn.disabled) return;
+    btn.disabled = true; btn.textContent = '확인하는 중';
+    api('POST', '/login', { password: $('stPw').value }).then(function (d) {
+      setTok(d.token); $('stPw').value = ''; $('stErr').hidden = true; show();
+    }, function (er) {
+      $('stErr').textContent = er.status === 401 ? '비밀번호가 맞지 않습니다.' : '서버에 연결하지 못했습니다. 잠시 뒤 다시 해 주세요.';
+      $('stErr').hidden = false; $('stPw').select();
+    }).then(function () { btn.disabled = false; btn.textContent = '들어가기'; });
+  };
+  $('stOut').onclick = function () { setTok(''); show(); };
+
+  var ALL = [];
+  function load() {
+    if (!ALL.length) { $('stSum').textContent = '불러오는 중입니다.'; $('stTabs').hidden = true; $('stList').innerHTML = ''; }
+    return api('GET', '/leads').then(function (d) { ALL = d.leads; render(); }, function (er) {
+      if (er.message === 'login') return;
+      $('stSum').textContent = '목록을 불러오지 못했습니다.'; $('stTabs').hidden = true;
+      var box = $('stList'); box.innerHTML = '';
+      var e = el('div', 'st-empty', EMPTY_ART + '<b>서버에 연결하지 못했습니다</b><p>인터넷 연결을 확인하고 다시 불러와 주세요.</p><button type="button" class="btn primary mid">다시 불러오기</button>');
+      e.querySelector('button').onclick = load; box.appendChild(e);
+    });
+  }
+
+  function when(iso) {
+    var d = new Date(iso), h = d.getHours(), m = ('0' + d.getMinutes()).slice(-2);
+    return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + (h < 12 ? '오전 ' : '오후 ') + (h % 12 || 12) + ':' + m;
+  }
+
+  function render() {
+    var all = ALL, fresh = all.filter(function (x) { return x.state !== 'done'; });
+    $('stSum').innerHTML = all.length
+      ? '새 신청 <b class="num">' + fresh.length + '</b>건 · 전체 <span class="num">' + all.length + '</span>건'
+      : '아직 들어온 신청이 없습니다.';
+
+    var tabs = [['all', '전체', all.length], ['new', '새 신청', fresh.length], ['done', '연락 완료', all.length - fresh.length]];
+    $('stTabs').innerHTML = '';
+    tabs.forEach(function (t) {
+      var b = el('button', 'chip', t[1] + ' <span class="num">' + t[2] + '</span>');
+      b.type = 'button'; b.setAttribute('aria-pressed', filter === t[0] ? 'true' : 'false');
+      b.onclick = function () { filter = t[0]; render(); };
+      $('stTabs').appendChild(b);
+    });
+    $('stTabs').hidden = !all.length;
+
+    var list = all.filter(function (x) { return filter === 'all' || (filter === 'done') === (x.state === 'done'); });
+    var box = $('stList'); box.innerHTML = '';
+    if (!all.length) {
+      box.appendChild(el('div', 'st-empty', EMPTY_ART + '<b>들어온 신청이 없습니다</b><p>손님이 매물 화면에서 연락받기를 신청하면<br>이름과 연락처가 여기에 쌓입니다.</p><a class="btn primary mid" href="trucks.html">매물 보러 가기</a>'));
+      return;
+    }
+    if (!list.length) { box.appendChild(el('div', 'st-empty', EMPTY_ART + '<b>' + (filter === 'new' ? '새 신청이 없습니다' : '연락 완료로 표시한 신청이 없습니다') + '</b>')); return; }
+
+    list.forEach(function (x) {
+      var t = x.truck && truckById(x.truck.id), done = x.state === 'done';
+      var tel = String(x.tel || '').replace(/[^0-9+]/g, '');
+      var row = el('article', 'lead' + (done ? ' done' : ''),
+        '<div class="lead-main">' +
+          '<p class="st"><b>' + (done ? '연락 완료' : '새 신청') + '</b><time class="num">' + when(x.at) + '</time></p>' +
+          '<h2>' + esc(x.name || '이름 없음') + '</h2>' +
+          '<a class="tel num" href="tel:' + esc(tel) + '">' + esc(x.tel) + '</a>' +
+          (x.msg ? '<p class="msg">' + esc(x.msg) + '</p>' : '') +
+          (x.truck ? '<a class="car" href="truck.html?id=' + x.truck.id + '"><span class="ph">' + (t ? '<img loading="lazy" src="' + thumb(t) + '" alt="">' : '') + '</span>' +
+            '<span class="tx"><small>문의 매물</small><b>' + esc(x.truck.title) + '</b>' + (x.truck.price ? '<span class="num">' + esc(x.truck.price) + '</span>' : '') + '</span></a>' : '') +
+        '</div>' +
+        '<div class="acts"><a class="btn primary" href="tel:' + esc(tel) + '">전화 걸기</a>' +
+          '<button type="button" class="btn" data-a="toggle">' + (done ? '새 신청으로 되돌리기' : '연락 완료로 표시') + '</button>' +
+          '<button type="button" class="del" data-a="del">삭제</button></div>');
+      var fail = function (er) { if (er.message !== 'login') alert('저장하지 못했습니다. 잠시 뒤 다시 해 주세요.'); };
+      row.querySelector('[data-a="toggle"]').onclick = function () {
+        this.disabled = true;
+        api('PATCH', '/leads/' + x.id, { state: done ? 'new' : 'done' }).then(load, function (er) { fail(er); render(); });
+      };
+      row.querySelector('[data-a="del"]').onclick = function () {
+        if (confirm((x.name || '이름 없음') + ' 님의 신청을 지울까요? 지우면 되돌릴 수 없습니다.')) api('DELETE', '/leads/' + x.id).then(load, fail);
+      };
+      box.appendChild(row);
+    });
+  }
+
+  $('stDemo').hidden = !SHOP.demo;
+  show();
+  // 열어 둔 채로 있어도 새 신청이 보이도록, 화면으로 돌아올 때와 1분마다 다시 불러온다.
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && tok()) load(); });
+  setInterval(function () { if (!document.hidden && tok()) load(); }, 60000);
+</script>
+</body>
+</html>

@@ -18,7 +18,7 @@ const PUBLIC = ['live', 'reserved', 'sold'];
 const upload = multer({ dest: path.join(IMG_DIR, '../tmp'), limits: { fileSize: 6 * 1024 * 1024, files: MAX_IMG } });
 
 const imgs = db.prepare('SELECT id, file FROM images WHERE listing_id = ? ORDER BY sort, rowid');
-const one = db.prepare('SELECT l.*, u.name seller_name, u.created_at seller_since FROM listings l JOIN users u ON u.id = l.seller_id WHERE l.id = ?');
+const one = db.prepare('SELECT l.*, u.name seller_name, u.role seller_role, u.created_at seller_since FROM listings l JOIN users u ON u.id = l.seller_id WHERE l.id = ?');
 const favCount = db.prepare('SELECT COUNT(*) n FROM favorites WHERE listing_id = ?');
 const isFav = db.prepare('SELECT 1 FROM favorites WHERE user_id = ? AND listing_id = ?');
 const imgUrl = (f) => `/uploads/listings/${f}`;
@@ -36,7 +36,7 @@ function full(l, user) {
     ...card(l), description: l.description, cost: l.cost, tech: l.tech, demo_url: l.demo_url, includes: JSON.parse(l.includes),
     support_days: l.support_days, reason: l.reason, caution: l.caution, updated_at: l.updated_at, sold_at: l.sold_at,
     images: imgs.all(l.id).map((i) => ({ id: i.id, url: imgUrl(i.file) })),
-    seller: { name: l.seller_name, since: l.seller_since, sold: db.prepare("SELECT COUNT(*) n FROM listings WHERE seller_id = ? AND status = 'sold'").get(l.seller_id).n },
+    seller: { name: l.seller_name, official: l.seller_role === 'admin', since: l.seller_since, sold: db.prepare("SELECT COUNT(*) n FROM listings WHERE seller_id = ? AND status = 'sold'").get(l.seller_id).n },
     favorites: favCount.get(l.id).n, favorite: !!user && !!isFav.get(user.id, l.id), mine,
   };
   o.image = o.images[0]?.url || null;
@@ -46,7 +46,7 @@ function full(l, user) {
 }
 
 // 등록·수정에서 받은 값을 확인한다. submit 이 아니면(임시 저장) 제목만 있어도 된다.
-function parse(b, submit) {
+function parse(b, submit, admin) {
   const v = {
     kind: ['web', 'app', 'etc'].includes(b.kind) ? b.kind : 'web',
     category: CATEGORIES.includes(b.category) ? b.category : '기타',
@@ -62,7 +62,8 @@ function parse(b, submit) {
   let inc = [];
   try { inc = JSON.parse(b.includes || '[]'); } catch { /* 빈 목록 */ }
   v.includes = JSON.stringify(INCLUDES.filter((x) => Array.isArray(inc) && inc.includes(x)));
-  if (v.demo_url && !/^https?:\/\/[^\s]+$/i.test(v.demo_url)) throw new Bad('둘러볼 주소는 https:// 로 시작하게 적어 주세요.');
+  // /demo/ 는 우리 서버에 올려 둔 미리보기라서 관리자 매물에만 쓴다.
+  if (v.demo_url && !/^https?:\/\/[^\s]+$/i.test(v.demo_url) && !(admin && /^\/demo\/[a-z0-9-]+\/$/.test(v.demo_url))) throw new Bad('둘러볼 주소는 https:// 로 시작하게 적어 주세요.');
   if (v.title.length < 2) throw new Bad('제목을 적어 주세요.');
   if (submit) {
     if (v.title.length < 5) throw new Bad('제목은 5자 이상으로 적어 주세요.');
@@ -141,7 +142,7 @@ r.post('/', member, upload.array('images', MAX_IMG), h((req, res) => {
   const files = req.files || [];
   try {
     limit(`new:${req.user.id}`, 20, 3600000, '한 시간에 올릴 수 있는 매물 수를 넘었어요.');
-    const submit = req.body.submit === '1', v = parse(req.body, submit), id = uuid(), t = now();
+    const submit = req.body.submit === '1', v = parse(req.body, submit, req.user.role === 'admin'), id = uuid(), t = now();
     db.transaction(() => {
       const cols = Object.keys(v);
       db.prepare(`INSERT INTO listings (id, no, seller_id, status, created_at, updated_at, ${cols.join(',')}) VALUES (?,?,?,?,?,?,${cols.map(() => '?').join(',')})`)
@@ -158,7 +159,7 @@ r.put('/:id', member, upload.array('images', MAX_IMG), h((req, res) => {
     const l = mineOr404(req);
     if (l.status === 'sold') throw new Bad('판매가 끝난 매물은 고칠 수 없어요.');
     const live = ['live', 'reserved', 'pending'].includes(l.status), submit = req.body.submit === '1' || live;
-    const v = parse(req.body, submit);
+    const v = parse(req.body, submit, req.user.role === 'admin');
     let keep = null; try { keep = JSON.parse(req.body.keep || 'null'); } catch { /* 그대로 */ }
     const cur = imgs.all(l.id), left = Array.isArray(keep) ? keep.map((k) => cur.find((i) => i.id === k)).filter(Boolean) : cur;
     if (left.length + files.length > MAX_IMG) throw new Bad(`사진은 ${MAX_IMG}장까지 올릴 수 있어요.`);
@@ -184,7 +185,7 @@ const MOVE = { live: ['reserved', 'sold', 'hidden'], reserved: ['live', 'sold', 
 r.post('/:id/status', member, h((req, res) => {
   const l = mineOr404(req), to = req.body?.status;
   if (!(MOVE[l.status] || []).includes(to)) throw new Bad('지금 상태에서는 그렇게 바꿀 수 없어요.');
-  if (to === 'pending') parse({ ...l, includes: l.includes, negotiable: !!l.negotiable, owner_ok: !!l.owner_ok }, true);
+  if (to === 'pending') parse({ ...l, includes: l.includes, negotiable: !!l.negotiable, owner_ok: !!l.owner_ok }, true, req.user.role === 'admin');
   db.prepare('UPDATE listings SET status = ?, updated_at = ?, sold_at = ? WHERE id = ?').run(to, now(), to === 'sold' ? now() : null, l.id);
   res.json(full(one.get(l.id), req.user));
 }));

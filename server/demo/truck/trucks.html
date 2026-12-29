@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>전체 매물</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/shop.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/site.js"></script>
+</head>
+<body>
+
+<header class="head" id="head"></header>
+
+<main class="wrap stack">
+  <nav class="crumbs" aria-label="현재 위치"><a href="index.html">홈</a><i>›</i><b id="crumb">매물</b></nav>
+
+  <section class="browse">
+    <aside class="card side cat-side" aria-label="차종 고르기">
+      <h2>차종</h2>
+      <div class="side-list" id="catList"></div>
+    </aside>
+    <div class="card list">
+      <div class="card-h page-h"><h1 id="title">전체 매물</h1></div>
+      <div id="qbox"></div>
+      <div class="toolbar">
+        <span class="n" id="n"></span>
+        <div class="toolbar-r">
+          <button type="button" class="cond-btn" id="condBtn" aria-expanded="false" aria-controls="conds">조건 <b id="condN" hidden>0</b></button>
+          <select class="sel" id="sort" aria-label="정렬">
+            <option value="new">최신순</option>
+            <option value="low">가격 낮은순</option>
+            <option value="high">가격 높은순</option>
+            <option value="year">연식 최신순</option>
+            <option value="km">주행거리 짧은순</option>
+          </select>
+        </div>
+      </div>
+      <div class="conds" id="conds"></div>
+      <div class="grid" id="grid"></div>
+      <nav class="pager" id="pager" aria-label="쪽 이동"></nav>
+    </div>
+  </section>
+
+  <section class="card contact-card">
+    <div><h2>찾는 차가 안 보이면</h2><p>톤수, 적재함 규격, 예산만 말씀해 주세요. 맞는 차를 찾아봅니다.</p></div>
+    <div class="btns"><a class="btn primary num" href="#tel" data-shop="tel"></a><a class="btn kakao" href="#kakao" target="_blank" rel="noopener">카카오톡</a></div>
+  </section>
+</main>
+
+<footer class="foot" id="foot"></footer>
+
+<script>
+  shell({ page: 'trucks', title: '매물', back: 'index.html' });
+
+  var CONDS = [
+    ['가격', 'price', [['3,000만원 이하', 3000], ['5,000만원 이하', 5000], ['1억원 이하', 10000]]],
+    ['연식', 'year', [['2021년 이상', 2021], ['2016년 이상', 2016]]],
+    ['주행거리', 'km', [['10만km 이하', 100000], ['30만km 이하', 300000], ['50만km 이하', 500000]]],
+    ['변속기', 'gear', [['오토', '오토'], ['수동', '수동']]],
+    ['제조사', 'maker', [['현대', '현대'], ['기아', '기아']]]
+  ];
+  var PER = 24;
+  var state = { cat: catBySlug(qs('cat')), q: qs('q').trim(), sort: 'new', f: {}, page: Math.max(1, parseInt(qs('page'), 10) || 1) };
+  function url() {
+    var p = [];
+    if (state.cat) p.push('cat=' + state.cat[1]);
+    if (state.q) p.push('q=' + encodeURIComponent(state.q));
+    if (state.page > 1) p.push('page=' + state.page);
+    return 'trucks.html' + (p.length ? '?' + p.join('&') : '');
+  }
+  var catList = document.getElementById('catList'), grid = document.getElementById('grid'), conds = document.getElementById('conds');
+  var condBtn = document.getElementById('condBtn'), condN = document.getElementById('condN');
+
+  function catBtn(name, n, c) {
+    var b = el('button', '', name + ' <span class="num">' + n + '</span>');
+    b.type = 'button';
+    b.onclick = function () {
+      state.cat = c; state.page = 1;
+      draw();
+      if (matchMedia('(max-width: 900px)').matches) b.scrollIntoView({ inline: 'center', block: 'nearest' });
+    };
+    b._cat = c;
+    catList.appendChild(b);
+  }
+  catBtn('전체', TOTAL, null);
+  CATS.forEach(function (c) { catBtn(c[0], c[2], c); });
+
+  CONDS.forEach(function (c) {
+    var row = el('div', 'cond', '<b>' + c[0] + '</b><div class="chips"></div>');
+    c[2].forEach(function (o) {
+      var b = el('button', 'chip', o[0]);
+      b.type = 'button'; b.setAttribute('aria-pressed', 'false');
+      b.onclick = function () { state.f[c[1]] = state.f[c[1]] === o[1] ? null : o[1]; state.page = 1; draw(); };
+      b._k = c[1]; b._v = o[1];
+      row.lastChild.appendChild(b);
+    });
+    conds.appendChild(row);
+  });
+  var reset = el('button', 'reset', '조건 지우기');
+  reset.type = 'button'; reset.onclick = function () { state.f = {}; state.page = 1; draw(); };
+  conds.appendChild(reset);
+  condBtn.onclick = function () { var on = !conds.classList.contains('open'); conds.classList.toggle('open', on); condBtn.setAttribute('aria-expanded', on ? 'true' : 'false'); };
+  document.getElementById('sort').onchange = function () { state.sort = this.value; state.page = 1; draw(); };
+
+  function match(t) {
+    var f = state.f;
+    if (state.cat && t.cat !== state.cat[0]) return false;
+    if (f.price && num(t.price) > f.price) return false;
+    if (f.year && t.year < f.year) return false;
+    if (f.km && num(t.km) > f.km) return false;
+    if (f.gear && t.gear !== f.gear) return false;
+    if (f.maker && t.maker !== f.maker) return false;
+    if (state.q) {
+      var hay = (t.title + ' ' + t.cat + ' ' + t.ton + ' ' + t.plate + ' ' + t.maker + ' ' + t.year).replace(/\s/g, '').toLowerCase();
+      var ok = state.q.toLowerCase().split(/\s+/).every(function (w) { return hay.indexOf(w) >= 0; });
+      if (!ok) return false;
+    }
+    return true;
+  }
+  var SORT = {
+    'new': function (a, b) { return b.id - a.id; },
+    low: function (a, b) { return (num(a.price) || 1e9) - (num(b.price) || 1e9) || b.id - a.id; },
+    high: function (a, b) { return num(b.price) - num(a.price) || b.id - a.id; },
+    year: function (a, b) { return b.year - a.year || b.id - a.id; },
+    km: function (a, b) { return num(a.km) - num(b.km) || b.id - a.id; }
+  };
+  function draw() {
+    var name = state.cat ? state.cat[0] : '전체';
+    var nf = Object.keys(state.f).filter(function (k) { return state.f[k]; }).length;
+    [].forEach.call(catList.children, function (b) { b.setAttribute('aria-pressed', b._cat === state.cat ? 'true' : 'false'); });
+    [].forEach.call(conds.querySelectorAll('.chip'), function (b) { b.setAttribute('aria-pressed', state.f[b._k] === b._v ? 'true' : 'false'); });
+    reset.hidden = !nf; condN.hidden = !nf; condN.textContent = nf;
+    document.getElementById('title').textContent = state.cat ? name + ' 매물' : '전체 매물';
+    document.getElementById('crumb').textContent = state.cat ? name : '매물';
+    document.title = (state.cat ? name + ' 매물' : '전체 매물') + ' | ' + SHOP.name;
+    var qbox = document.getElementById('qbox');
+    qbox.innerHTML = '';
+    if (state.q) {
+      var c = el('span', 'qchip', '‘' + esc(state.q) + '’ 검색 <button type="button" aria-label="검색어 지우기">×</button>');
+      c.lastChild.onclick = function () { state.q = ''; state.page = 1; draw(); };
+      qbox.appendChild(c);
+    }
+    var list = TRUCKS.filter(match).sort(SORT[state.sort]);
+    var pages = Math.max(1, Math.ceil(list.length / PER));
+    if (state.page > pages) state.page = pages;
+    history.replaceState(null, '', url());
+    document.getElementById('n').innerHTML = ((nf || state.q) ? '조건에 맞는 차 ' : name + ' ') + '<b class="num">' + list.length.toLocaleString() + '대</b>';
+    grid.innerHTML = '';
+    if (!list.length) grid.appendChild(el('div', 'empty', '<b>조건에 맞는 차가 없습니다</b>조건을 줄이거나 전화로 물어봐 주세요.'));
+    else list.slice((state.page - 1) * PER, state.page * PER).forEach(function (t) { grid.appendChild(card(t)); });
+    // 쪽 번호: 처음, 끝, 지금 쪽 앞뒤 두 쪽
+    var pager = document.getElementById('pager');
+    pager.innerHTML = '';
+    if (pages > 1) {
+      var show = [], last = 0;
+      for (var i = 1; i <= pages; i++) if (i === 1 || i === pages || Math.abs(i - state.page) <= (matchMedia('(max-width: 600px)').matches ? 1 : 2)) show.push(i);
+      var go = function (p, label, cls, aria) {
+        var b = el('button', cls || 'num', label);
+        b.type = 'button';
+        if (aria) b.setAttribute('aria-label', aria);
+        if (p === state.page) b.setAttribute('aria-current', 'page');
+        if (p < 1 || p > pages) b.disabled = true;
+        b.onclick = function () { state.page = p; draw(); document.getElementById('title').scrollIntoView({ block: 'start' }); };
+        pager.appendChild(b);
+      };
+      go(state.page - 1, '‹', 'arrow', '이전 쪽');
+      show.forEach(function (p) {
+        if (p - last > 1) pager.appendChild(el('span', 'gap', '…'));
+        go(p, String(p), 'num', p + '쪽');
+        last = p;
+      });
+      go(state.page + 1, '›', 'arrow', '다음 쪽');
+    }
+  }
+  draw();
+</script>
+</body>
+</html>

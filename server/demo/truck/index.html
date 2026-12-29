@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>중고 화물차·특장차 매매</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/shop.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/site.js"></script>
+</head>
+<body>
+
+<header class="head" id="head"></header>
+
+<main class="wrap stack">
+
+  <section class="top2">
+    <div class="slider" id="slider" aria-label="추천 매물">
+      <div class="ctrl">
+        <button type="button" class="prev" aria-label="이전 추천 매물"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+        <span class="num" id="count">1 / 3</span>
+        <button type="button" class="next" aria-label="다음 추천 매물"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+        <button type="button" class="pause" id="pauseBtn" aria-label="자동 넘김 멈추기" aria-pressed="false"><svg class="i-pause" viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4.2" height="14" rx="1.2"/><rect x="13.8" y="5" width="4.2" height="14" rx="1.2"/></svg><svg class="i-play" viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l11-6.8a.8.8 0 0 0 0-1.4l-11-6.8A.8.8 0 0 0 8 5.2Z"/></svg></button>
+      </div>
+    </div>
+
+    <aside class="card dealer">
+      <div class="dealer-top">
+        <img src="assets/manager.svg" alt="">
+        <div>
+          <strong data-shop="manager"></strong>
+          <span data-shop="role"></span>
+        </div>
+      </div>
+      <p class="hint">궁금한 차는 전화가 제일 빠릅니다.</p>
+      <a class="btn primary big block num" href="#tel" data-shop="tel"></a>
+      <a class="btn kakao block" href="#kakao" target="_blank" rel="noopener">카카오톡으로 물어보기</a>
+      <a class="btn block" href="#map" target="_blank" rel="noopener">오시는 길</a>
+      <p class="addr"><b>매장</b><span data-shop="addr"></span></p>
+    </aside>
+  </section>
+
+  <section class="card tiles-card">
+    <div class="card-h"><h2>차종으로 찾기</h2><a href="trucks.html">전체 보기 ›</a></div>
+    <div class="tiles short" id="tiles"></div>
+  </section>
+
+  <section class="browse" id="cats">
+    <aside class="card side home-side" aria-label="차종 고르기">
+      <h2>차종</h2>
+      <div class="side-list" id="catList"></div>
+    </aside>
+    <div class="card list">
+      <div class="card-h"><h2 id="listTitle">새로 들어온 차</h2><a id="listAll" href="trucks.html">전체 보기 ›</a></div>
+      <div class="grid" id="grid"></div>
+      <a class="btn block more" id="moreLink" href="trucks.html">매물 더 보기</a>
+    </div>
+  </section>
+
+  <div class="two" id="guide">
+    <section class="card">
+      <div class="card-h"><h2>자주 받는 질문</h2></div>
+      <div class="qna">
+        <details open>
+          <summary>올라와 있는 차, 지금도 있나요?</summary>
+          <p>팔린 차는 판매완료로 따로 표시합니다. 판매중으로 나와 있어도 그사이 나갔을 수 있으니, 오시기 전에 전화로 재고와 차 상태를 한 번 확인해 주세요.</p>
+        </details>
+        <details>
+          <summary>어떤 차를 골라야 할지 모르겠습니다</summary>
+          <p>하실 일부터 말씀해 주세요. 톤수와 적재함·특장 규격, 예산, 연식과 주행거리, 성능·정비 이력, 특장 작동 상태 순서로 같이 봅니다. 값만 보고 고르면 나중에 손이 더 갑니다.</p>
+        </details>
+        <details>
+          <summary>타던 차 매입이나 위탁도 됩니까?</summary>
+          <p>됩니다. 차종, 연식, 주행거리, 특장 상태, 서류를 보고 매입·판매·위탁 중에 맞는 방법을 안내합니다. 금액과 조건은 실제 차를 확인한 뒤에 정합니다. <a href="sell.html">내 차 팔기 안내 ›</a></p>
+        </details>
+        <details>
+          <summary>특장차 수출도 상담됩니까?</summary>
+          <p>나라마다 연식, 배출가스, 차종 제한이 다릅니다. 보낼 나라와 차량을 알려주시면 말소·통관 서류와 운송 조건을 건별로 확인합니다.</p>
+        </details>
+      </div>
+    </section>
+    <div class="two-side">
+      <section class="card">
+        <h2>찾는 차가 안 보이면</h2>
+        <p>톤수, 적재함 규격, 예산만 말씀해 주세요. 맞는 차를 찾아봅니다.</p>
+        <div class="btns">
+          <a class="btn primary num" href="#tel" data-shop="tel"></a>
+          <a class="btn kakao" href="#kakao" target="_blank" rel="noopener">카카오톡으로 물어보기</a>
+        </div>
+      </section>
+      <section class="card">
+        <h2>트럭 노트</h2>
+        <p>윙바디, 냉동탑, 카고처럼 사업용 차를 고를 때 보는 기준과 운행하면서 알게 되는 것들을 적어 둡니다.</p>
+        <div class="btns"><a class="btn" href="notes.html">트럭 노트 읽기</a></div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<footer class="foot" id="foot"></footer>
+
+<script>
+  shell({ page: 'home' });
+
+  // 추천 매물: 번호, 배너 그림(assets/banner), 한마디
+  var FEATS = [{"id": 136, "img": "crane", "memo": "크레인 정기검사를 마쳤고 무선 리모컨으로 움직입니다."}, {"id": 130, "img": "dump", "memo": "적재함 바닥에 철판을 덧대고 실린더를 정비했습니다."}, {"id": 105, "img": "wing", "memo": "윙 모터를 바꾸고 바닥 합판을 새로 깔았습니다."}];
+  var slider = document.getElementById('slider'), count = document.getElementById('count'), ctrl = slider.querySelector('.ctrl'), cur = 0, timer;
+  var slides = FEATS.map(function (f) {
+    var t = truckById(f.id), spec = t.year + '년 · ' + t.km + 'km · ' + t.fuel + ' · ' + t.gear;
+    var a = el('a', 'slide',
+      '<div class="slide-txt"><span class="tag">추천 매물 · ' + t.cat + '</span>' +
+      '<h2>' + esc(t.title) + '</h2><p class="spec num">' + spec + '</p>' +
+      '<p class="price"><b class="num">' + t.price + '<em>만원</em></b><del class="num">' + t.was + '만원</del><span>' + cut(t) + '만원 내림</span></p>' +
+      '<p class="memo">' + f.memo + '</p>' +
+      '<span class="go">이 차 자세히 보기 ›</span></div>' +
+      '<div class="slide-img"><img src="assets/banner/' + f.img + '.svg" alt=""></div>');
+    a.href = 'truck.html?id=' + f.id;
+    slider.insertBefore(a, ctrl);
+    return a;
+  });
+  var pauseBtn = document.getElementById('pauseBtn'), paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function setPaused(v) {
+    paused = v;
+    pauseBtn.setAttribute('aria-pressed', v ? 'true' : 'false');
+    pauseBtn.setAttribute('aria-label', v ? '자동 넘김 다시 시작' : '자동 넘김 멈추기');
+  }
+  function show(n) {
+    cur = (n + slides.length) % slides.length;
+    slides.forEach(function (s, i) { s.classList.toggle('on', i === cur); });
+    count.textContent = (cur + 1) + ' / ' + slides.length;
+    clearInterval(timer);
+    if (!paused) timer = setInterval(function () { show(cur + 1); }, 6000);
+  }
+  slider.querySelector('.prev').onclick = function () { show(cur - 1); };
+  slider.querySelector('.next').onclick = function () { show(cur + 1); };
+  pauseBtn.onclick = function () { setPaused(!paused); show(cur); };
+  setPaused(paused);
+  show(0);
+
+  // 휴대폰: 차종 타일
+  var tileBox = document.getElementById('tiles');
+  tileBox.innerHTML = tiles(true);
+  tileBox.querySelector('.more').onclick = function () { tileBox.classList.remove('short'); };
+
+  // PC: 차종 사이드를 고르면 오른쪽 목록이 바뀐다
+  var catList = document.getElementById('catList'), grid = document.getElementById('grid');
+  var listTitle = document.getElementById('listTitle'), listAll = document.getElementById('listAll'), moreLink = document.getElementById('moreLink');
+  function draw(name, n, slug) {
+    var all = !slug, url = all ? 'trucks.html' : 'trucks.html?cat=' + slug;
+    var list = (all ? TRUCKS : TRUCKS.filter(function (t) { return t.cat === name; })).slice(0, 12);
+    listTitle.textContent = all ? '새로 들어온 차' : name;
+    listAll.textContent = (all ? '전체 ' : name + ' ') + n + '대 보기 ›';
+    listAll.href = url;
+    moreLink.textContent = all ? '매물 더 보기' : name + ' 매물 더 보기';
+    moreLink.href = url;
+    grid.innerHTML = '';
+    list.forEach(function (t) { grid.appendChild(card(t)); });
+  }
+  function catBtn(name, n, slug) {
+    var b = el('button', '', name + ' <span class="num">' + n + '</span>');
+    b.type = 'button'; b.setAttribute('aria-pressed', 'false');
+    b.onclick = function () {
+      [].forEach.call(catList.children, function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+      draw(name, n, slug);
+    };
+    catList.appendChild(b);
+    return b;
+  }
+  var first = catBtn('전체', TOTAL, null);
+  CATS.forEach(function (c) { catBtn(c[0], c[2], c[1]); });
+  first.click();
+</script>
+</body>
+</html>

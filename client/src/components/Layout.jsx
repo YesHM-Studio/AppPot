@@ -26,7 +26,7 @@ export default function Layout() {
       <footer className="foot">
         <div className="wrap">
           <nav aria-label="하단 메뉴"><Link to="/guide">안전 거래 안내</Link><Link to="/terms">이용약관</Link><Link to="/privacy"><b>개인정보처리방침</b></Link></nav>
-          <p>앱팟은 통신판매중개자이며 거래의 당사자가 아닙니다. 매물 정보와 거래에 대한 책임은 판매자와 구매자에게 있습니다.</p>
+          <p>앱팟은 통신판매중개자로, 회원이 올린 매물의 거래 당사자가 아닙니다. 그 매물과 거래에 대한 책임은 판매자와 구매자에게 있습니다. ‘앱팟 직접 판매’라고 적힌 매물은 앱팟이 판매자입니다.</p>
           <p>PixelStudio · 대표 강숙희 · 사업자등록번호 424-11-02587 · 통신판매업신고 제 2023-대전유성-1254호 · 고객센터 <a href="tel:01044908305">010-4490-8305</a></p>
           <p>© AppPot</p>
         </div>

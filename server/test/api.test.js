@@ -36,10 +36,18 @@ test('가입 → 등록 → 승인 → 문의 → 판매완료', async () => {
   const boss = (await call('POST', '/api/auth/login', { login_id: 'boss', password: adminPw })).d.token;
   assert.ok(seller && buyer && boss);
 
-  // 첫 매물 초안은 관리자에게만 보인다
-  const mine = (await call('GET', '/api/listings/mine', null, boss)).d;
-  assert.equal(mine.length, 1); assert.equal(mine[0].status, 'draft');
-  assert.equal((await call('GET', '/api/listings/' + mine[0].id)).s, 404);
+  // 첫 매물은 관리자가 파는 매물로 공개되고, 미리보기가 열린다
+  const first = (await call('GET', '/api/listings')).d;
+  assert.equal(first.total, 1); assert.equal(first.items[0].visitors, 100); assert.equal(first.items[0].price, null);
+  const truck = (await call('GET', '/api/listings/' + first.items[0].id)).d;
+  assert.equal(truck.seller.official, true); assert.ok(truck.images.length >= 5); assert.equal(truck.revenue, null);
+  assert.equal((await fetch(base + truck.images[0].url)).status, 200);
+  const demo = await fetch(base + truck.demo_url); assert.equal(demo.status, 200); assert.equal(demo.headers.get('x-robots-tag'), 'noindex');
+  assert.equal((await fetch(base + '/demo/none.html')).status, 404);
+  assert.equal((await call('POST', '/api/listings', listing({ demo_url: '/demo/truck/' }), seller)).s, 400);
+  const same = { kind: 'web', category: truck.category, title: truck.title, summary: truck.summary, description: truck.description, tech: truck.tech, demo_url: truck.demo_url, includes: JSON.stringify(truck.includes), visitors: '100', caution: truck.caution, price: '3,000,000' };
+  assert.equal((await call('PUT', '/api/listings/' + truck.id, listing(same), boss)).d.status, 'live');   // 가격만 정하면 바로 반영
+  assert.equal((await call('POST', `/api/listings/${truck.id}/status`, { status: 'hidden' }, boss)).d.status, 'hidden');
   assert.equal((await call('GET', '/api/listings')).d.total, 0);
 
   // 등록 규칙

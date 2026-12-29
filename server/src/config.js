@@ -16,6 +16,8 @@ export const DB_FILE = path.join(ROOT, 'market.db');
 export const IMG_DIR = path.join(ROOT, 'uploads/listings');
 export const CHAT_DIR = path.join(ROOT, 'uploads/chat');
 export const PUBLIC_DIR = path.join(here, '../public');
+export const DEMO_DIR = path.join(here, '../demo');   // 매물 미리보기로 보여 주는 사이트
+export const SEED_DIR = path.join(here, '../seed');   // 첫 매물 사진
 [ROOT, IMG_DIR, CHAT_DIR].forEach((p) => fs.mkdirSync(p, { recursive: true }));
 
 // 로그인 토큰용 비밀값: 환경변수가 없으면 처음 한 번 무작위로 만들어 자료 폴더에 보관한다. 코드에는 적지 않는다.

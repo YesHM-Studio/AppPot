@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>트럭 노트</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/shop.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/notes.js"></script>
+<script src="assets/site.js"></script>
+</head>
+<body>
+
+<header class="head" id="head"></header>
+
+<main class="wrap stack">
+  <nav class="crumbs" aria-label="현재 위치"><a href="index.html">홈</a><i>›</i><a href="notes.html">트럭 노트</a><i>›</i><b id="crumb"></b></nav>
+
+  <article class="card article" id="article"></article>
+
+  <div class="wrap" style="width: 820px; padding: 0">
+    <div class="stack" style="margin-top: 0" id="after"></div>
+  </div>
+</main>
+
+<footer class="foot" id="foot"></footer>
+
+<script>
+  shell({ page: 'notes', title: '트럭 노트', back: 'notes.html' });
+  var slug = qs('slug'), n = NOTES.filter(function (x) { return x.slug === slug; })[0] || NOTES[0];
+  document.title = n.title + ' | ' + SHOP.name;
+  document.getElementById('crumb').textContent = n.cat;
+  var art = document.getElementById('article');
+  var img = photo(n.img);
+  art.innerHTML = '<span class="c">' + n.cat + '</span><h1>' + esc(n.title) + '</h1><p class="sum">' + esc(n.sum) + '</p>' +
+    '<p class="meta num">' + SHOP.name + ' · ' + n.date + '</p>' +
+    (n.img ? '<figure class="top"><img src="' + img + '" alt=""><figcaption>' + esc(n.cap) + '</figcaption></figure>' : '') +
+    '<div class="body">' + n.body + '</div>';
+  var after = document.getElementById('after');
+  var ts = n.trucks.map(truckById).filter(Boolean);
+  if (ts.length) {
+    var s = el('section', 'card sec list', '<div class="card-h"><h2 style="margin: 0">이 글에 나온 매물</h2>' + (n.rcat ? '<a href="trucks.html?cat=' + n.rcat + '">' + (catBySlug(n.rcat) || ['매물'])[0] + ' 전체 보기 ›</a>' : '') + '</div><div class="grid"></div>');
+    ts.forEach(function (t) { s.lastChild.appendChild(card(t)); });
+    after.appendChild(s);
+  }
+  if (n.more.length) after.appendChild(el('section', 'card sec', '<h2>이어서 읽을 노트</h2><div class="rows">' +
+    n.more.map(function (m) { return '<a href="' + noteUrl(m[0]) + '"><strong>' + esc(m[1]) + '</strong></a>'; }).join('') + '</div>'));
+  after.appendChild(el('section', 'card contact-card', '<div><h2>글에 나온 차가 궁금하면</h2><p>재고와 차 상태는 전화로 확인하는 게 제일 빠릅니다.</p></div><div class="btns"><a class="btn primary num" href="tel:' + TEL + '">' + TEL + '</a><a class="btn kakao" href="' + KAKAO + '" target="_blank" rel="noopener">카카오톡</a></div>'));
+</script>
+</body>
+</html>

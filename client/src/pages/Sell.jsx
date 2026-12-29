@@ -103,7 +103,7 @@ export default function Sell() {
           <Field id="cost" label="월 유지비"><span className="unit"><input className="in" {...N('cost')} /><i>원</i></span></Field>
           <Field id="visitors" label="월 방문자"><span className="unit"><input className="in" {...N('visitors')} /><i>명</i></span></Field>
         </div>
-        <Field id="demo_url" label="둘러볼 주소"><input className="in" type="url" placeholder="https://" {...T('demo_url')} /></Field>
+        <Field id="demo_url" label="둘러볼 주소"><input className="in" inputMode="url" placeholder="https://" {...T('demo_url')} /></Field>
         <Field id="tech" label="만든 기술"><input className="in" maxLength={200} placeholder="예: 카페24, 워드프레스, React" {...T('tech')} /></Field>
         <Field id="reason" label="파는 이유"><input className="in" maxLength={200} {...T('reason')} /></Field>
         <Field id="caution" label="구매자가 알아야 할 점"><textarea className="in" rows={3} maxLength={1000} placeholder="고장 난 기능, 밀린 비용, 이용 중인 유료 서비스 등" {...T('caution')} /></Field>

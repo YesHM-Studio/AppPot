@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>매물 상세</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/shop.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/notes.js"></script>
+<script src="assets/site.js"></script>
+<script>
+  // 상세 정보는 매물마다 따로 둔 파일에서 읽는다
+  var TID = truckById(qs('id')) ? +qs('id') : TRUCKS[0].id;
+  document.write('<script src="assets/t/' + TID + '.js"><\/script>');
+</script>
+</head>
+<body>
+
+<header class="head" id="head"></header>
+
+<main class="wrap stack">
+  <nav class="crumbs" aria-label="현재 위치"><a href="index.html">홈</a><i>›</i><a href="trucks.html">매물</a><i>›</i><a id="crumbCat" href="trucks.html"></a></nav>
+
+  <div class="detail">
+    <div class="detail-main">
+      <section class="card gal" aria-label="차량 사진">
+        <div class="gal-main" id="galMain">
+          <img id="galImg" src="" alt="">
+          <span class="gal-tag" id="galTag">연출 컷</span>
+          <span class="gal-count num" id="galCount"></span>
+          <button type="button" class="prev" aria-label="이전 사진"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+          <button type="button" class="next" aria-label="다음 사진"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+        </div>
+        <div class="thumbs" id="thumbs"></div>
+      </section>
+      <div id="sections" style="display: contents"></div>
+    </div>
+
+    <aside class="card buy" id="buy"></aside>
+  </div>
+</main>
+
+<footer class="foot" id="foot"></footer>
+
+<dialog class="dlg" id="askDlg" aria-labelledby="askTitle">
+  <h2 id="askTitle">연락받기</h2>
+  <form id="askForm">
+    <p>전화가 어려우시면 연락처를 남겨 주세요. 담당자가 매물 조건을 확인한 뒤 연락드립니다.</p>
+    <div class="field"><label for="askName">이름</label><input id="askName" name="name" autocomplete="name"></div>
+    <div class="field"><label for="askTel">연락처 (필수)</label><input id="askTel" name="tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="010-0000-0000" required></div>
+    <div class="field"><label for="askMsg">요청 내용</label><textarea id="askMsg" name="msg" maxlength="300" placeholder="통화 가능한 시간, 궁금한 점"></textarea></div>
+    <p class="demo-hint" id="askDemo" hidden>미리보기라서 실제로 보내지지 않아요. 아무 이름과 번호로 눌러 보세요.</p>
+    <p class="fine-note">상담 신청을 위해 이름과 연락처를 수집하며, 상담 연락 외 다른 용도로 쓰지 않습니다.</p>
+    <div class="btns"><button type="button" class="btn" id="askClose">닫기</button><button type="submit" class="btn primary">연락받기 신청</button></div>
+  </form>
+  <div class="done"><span id="askDone"></span><div class="btns" style="margin-top: 14px"><button type="button" class="btn" id="askClose2">닫기</button><a class="btn primary num" href="#tel" data-shop="tel"></a></div></div>
+</dialog>
+
+<script>
+  var t = TRUCK;
+  shell({ page: 'trucks', title: t.cat + ' 매물', back: 'trucks.html', cta: true });
+  document.title = t.title + ' ' + t.year + '년식' + (/^[0-9]/.test(t.price) ? ' ' + t.price + '만원' : '') + ' | ' + SHOP.name;
+  var cc = document.getElementById('crumbCat'), slug = catSlug(t.cat);
+  cc.textContent = t.cat; cc.href = 'trucks.html?cat=' + slug;
+
+  var pics = t.imgs.map(function (p) { return { src: photo(p), real: true }; });
+  var cuts = [], REAL = SHOP.demo ? '예시 그림' : '실제 사진';
+  var galImg = document.getElementById('galImg'), galCount = document.getElementById('galCount'), galTag = document.getElementById('galTag'), thumbs = document.getElementById('thumbs'), gi = 0;
+  pics.forEach(function (p, i) {
+    var b = el('button', '', '<img loading="lazy" src="' + p.src + '" alt="">');
+    b.type = 'button'; b.setAttribute('aria-label', (p.real ? REAL + ' ' : '연출 컷 ') + (i + 1));
+    if (p.real && i === cuts.length) b.className = 'first-real';
+    b.onclick = function () { showPic(i); };
+    thumbs.appendChild(b);
+  });
+  function showPic(n) {
+    gi = (n + pics.length) % pics.length;
+    galImg.src = pics[gi].src;
+    galImg.alt = t.title + (pics[gi].real ? ' ' + REAL + ' ' : ' 연출 컷 ') + (gi + 1);
+    galTag.textContent = pics[gi].real ? REAL : '연출 컷';
+    galCount.textContent = (gi + 1) + ' / ' + pics.length;
+    [].forEach.call(thumbs.children, function (b, i) { b.setAttribute('aria-current', i === gi ? 'true' : 'false'); });
+    var cur = thumbs.children[gi];
+    // 고른 사진이 줄 가운데 오도록. 첫 사진이면 맨 앞에서 시작한다.
+    var left = cur.getBoundingClientRect().left - thumbs.getBoundingClientRect().left + thumbs.scrollLeft;
+    thumbs.scrollLeft = gi === 0 ? 0 : Math.max(0, left - thumbs.clientWidth / 2 + cur.clientWidth / 2);
+  }
+  var galMain = document.getElementById('galMain'), sx = null;
+  galMain.querySelector('.prev').onclick = function () { showPic(gi - 1); };
+  galMain.querySelector('.next').onclick = function () { showPic(gi + 1); };
+  galMain.addEventListener('touchstart', function (e) { sx = e.touches[0].clientX; }, { passive: true });
+  galMain.addEventListener('touchend', function (e) { if (sx == null) return; var dx = e.changedTouches[0].clientX - sx; sx = null; if (Math.abs(dx) > 40) showPic(gi + (dx < 0 ? 1 : -1)); });
+  document.addEventListener('keydown', function (e) {
+    if (document.getElementById('askDlg').open || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+    if (e.key === 'ArrowLeft') showPic(gi - 1);
+    if (e.key === 'ArrowRight') showPic(gi + 1);
+  });
+  showPic(0);
+
+  // 가격·상담
+  var perf = t.perf && SHOP.perfUrl ? SHOP.perfUrl + t.perf : '';
+  document.getElementById('buy').innerHTML =
+    '<a class="cat" href="trucks.html?cat=' + slug + '">' + t.cat + '</a>' +
+    '<h1>' + esc(t.title) + '</h1>' +
+    '<p class="sub num">' + t.year + '년 · ' + t.km + 'km · ' + t.fuel + ' · ' + t.gear + '</p>' +
+    '<p class="price">' + priceHtml(t) + (t.was ? '<del class="num">' + t.was + '만원</del><span>' + cut(t) + '만원 내림</span>' : '') + '</p>' +
+    '<dl class="facts"><div><dt>연식</dt><dd class="num">' + t.year + '년</dd></div><div><dt>주행거리</dt><dd class="num">' + t.km + 'km</dd></div>' +
+    '<div><dt>적재중량</dt><dd>' + t.ton + '</dd></div><div><dt>사고 여부</dt><dd>' + (t.acc === '-' ? '상담 시 확인' : t.acc) + '</dd></div></dl>' +
+    '<a class="btn primary big block num pc" href="tel:' + TEL + '">' + TEL + '</a>' +
+    '<a class="btn kakao block pc" href="' + KAKAO + '" target="_blank" rel="noopener">카카오톡으로 물어보기</a>' +
+    '<button type="button" class="btn block" id="askOpen">연락받기</button>' +
+    (perf ? '<a class="line-btn" href="' + perf + '" target="_blank" rel="noopener">성능·상태점검기록부 보기 ↗</a>' : '') +
+    '<p class="fine-note">판매중으로 나와 있어도 그사이 나갔을 수 있습니다. 오시기 전에 전화로 재고와 차 상태를 확인해 주세요.' + (t.date ? ' · 등록 ' + t.date : '') + '</p>';
+
+  // 본문
+  var box = document.getElementById('sections'), h;
+  function sec(cls, html) { var s = el('section', cls, html); box.appendChild(s); return s; }
+  // 긴 상세 이미지: 차량 설명 자리에 들어가는 세로 포스터
+  (function () {
+    // 제목을 길이가 비슷한 두 줄로 나누고, 긴 줄이 폭에 맞도록 글자 크기를 정한다
+    var w = t.title.split(' '), cutAt = 1, best = 1e9;
+    function em(x) { var n = 0; for (var i = 0; i < x.length; i++) n += /[가-힣]/.test(x[i]) ? 1 : x[i] === ' ' ? 0.28 : 0.6; return n; }
+    for (var i = 1; i < w.length; i++) { var d = Math.abs(em(w.slice(0, i).join(' ')) - em(w.slice(i).join(' '))); if (d < best) { best = d; cutAt = i; } }
+    var l1 = w.slice(0, cutAt).join(' '), l2 = w.slice(cutAt).join(' ');
+    var fs = Math.min(9.6, 82 / Math.max(em(l1), em(l2))).toFixed(2);
+    var art = 0;
+    var stk = [];
+    if (/^(완전\s*)?무사고$/.test(t.acc)) stk.push('무사고');
+    if (/1인\s*(신조|소유)/.test(t.memo)) stk.push(/1인\s*신조/.test(t.memo) ? '1인신조' : '1인 소유');
+    if (t.fuel === '전기' || t.fuel === 'LPG') stk.push(t.fuel);
+    var h = '<div class="po-hero' + (art ? ' art' : '') + '">' +
+      (art ? '<img class="po-art" src="assets/poster/' + art + '.jpg?v=1" alt="' + esc(t.title) + ' 연출 그림">' : '') +
+      '<div class="po-head"><h2 style="--fs: ' + fs + '"><span>' + esc(l1) + '</span>' + (l2 ? '<span>' + esc(l2) + '</span>' : '') + '</h2>' +
+      '<p class="po-spec num">' + t.year + '년식 · ' + t.km + 'km · ' + t.gear + ' · ' + t.fuel + '</p>' +
+      (stk.length ? '<p class="po-stks">' + stk.slice(0, 3).map(function (x) { return '<span class="po-stk">' + x + '</span>'; }).join('') + '</p>' : '') + '</div>' +
+      (art ? '' : '<figure class="po-print"><img src="' + pics[0].src + '" alt="' + esc(t.title) + '"></figure>') + '</div>' +
+      '<p class="po-price"><small>판매가</small>' + priceHtml(t) + (t.was ? '<del class="num">' + t.was + '만원</del><span>' + cut(t) + '만원 내림</span>' : '') + '</p>';
+
+    // 핵심: 매물 정보의 요약 메모. 짧은 낱말 목록이면 번호를 붙이고, 문장이면 그대로 싣는다
+    var items = t.memo.split(/,\s*/).filter(Boolean);
+    // 첫 낱말이 제목을 되풀이한 것이면 뺀다
+    var tw = t.title.split(' ');
+    if (items.length > 2 && items[0].split(' ').every(function (x) { return tw.indexOf(x) >= 0; })) items.shift();
+    var listy = items.length > 1 && !/다\.\s*$/.test(t.memo) && items.every(function (x) { return x.length <= 28; });
+    if (t.memo) h += '<div class="po-sec po-points"><h3>이 차의 핵심</h3>' + (listy
+      ? '<ol>' + items.slice(0, 6).map(function (x, i) { return '<li><i class="num">0' + (i + 1) + '</i>' + esc(x) + '</li>'; }).join('') + '</ol>'
+      : '<p>' + esc(t.memo) + '</p>') + '</div>';
+
+    var nums = [['연식', t.year + '년'], ['주행거리', t.km + 'km'], ['적재중량', t.ton], ['연료', t.fuel], ['변속기', t.gear]];
+    if (t.acc && t.acc !== '-' && t.acc.length <= 7) nums.push(['사고 여부', t.acc]);
+    else if (/^\d{4}-\d{2}/.test(t.reg)) nums.push(['최초등록', t.reg.slice(0, 7).replace('-', '.')]);
+    h += '<div class="po-sec po-nums"><h3>한눈에 보는 제원</h3><dl>' + nums.map(function (r) { return '<div><dt>' + r[0] + '</dt><dd class="num">' + esc(r[1] || '-') + '</dd></div>'; }).join('') + '</dl></div>';
+
+    // 사진: 큰 것 하나, 작은 것 둘을 번갈아. 누르면 위쪽 사진첩에서 크게 본다
+    var show = pics.slice(art || !cuts.length ? 0 : 0, 9), n = show.length - (show.length % 3 === 2 ? 0 : show.length % 3 === 1 && show.length > 1 ? 1 : 0);
+    h += '<div class="po-sec po-photos"><h3>사진으로 보는 차<small class="num">' + pics.length + '장</small></h3><div class="po-grid">' +
+      show.slice(0, n).map(function (p, i) { return '<button type="button" data-i="' + i + '"' + (i % 3 === 0 ? ' class="wide"' : '') + ' aria-label="' + (p.real ? REAL + ' ' : '연출 컷 ') + (i + 1) + ' 크게 보기"><img loading="lazy" src="' + p.src + '" alt="">' + (p.real ? '' : '<span>연출 컷</span>') + '</button>'; }).join('') +
+      '</div>' + (pics.length > n ? '<button type="button" class="po-more" data-i="' + n + '">사진 ' + pics.length + '장 모두 보기</button>' : '') + '</div>';
+
+    h += '<div class="po-sec po-talk"><h3>차량 설명</h3>' +
+      (t.reason ? '<div class="po-say"><img src="assets/manager.svg" alt=""><div><b>담당자 한마디</b><p>' + esc(t.reason) + '</p></div></div>' : '') +
+      '<div class="prose">' + t.desc.map(function (p) { return '<p>' + esc(p) + '</p>'; }).join('') + '</div></div>';
+
+    var nOpt = t.opts.reduce(function (n, g) { return n + g[1].length; }, 0);
+    if (nOpt) h += '<div class="po-sec po-opts"><h3>옵션<small class="num">' + nOpt + '개</small></h3><div class="opts">' +
+      t.opts.map(function (g) { return '<h3>' + g[0] + '</h3><ul>' + g[1].map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>'; }).join('') + '</div></div>';
+
+    h += '<div class="po-end"><p>궁금한 차는 전화가 제일 빠릅니다.</p><a class="tel num" href="tel:' + TEL + '">' + TEL + '</a>' +
+      '<div class="btns"><a class="k" href="' + KAKAO + '" target="_blank" rel="noopener">카카오톡 상담</a><a class="m" href="' + MAP + '" target="_blank" rel="noopener">오시는 길</a></div>' +
+      '<address>' + SHOP.addr + ' · ' + SHOP.manager + '</address></div>';
+
+    var po = sec('card poster', h);
+    po.setAttribute('aria-label', '차량 소개');
+    po.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-i]');
+      if (!b) return;
+      showPic(+b.getAttribute('data-i'));
+      document.querySelector('.gal').scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    });
+  })();
+  var rows = [['제조사', t.maker], ['차종', t.cat], ['연식', t.year + '년'], ['최초등록일', t.reg], ['주행거리', t.km + 'km'], ['연료', t.fuel], ['변속기', t.gear], ['적재중량', t.ton],
+    ['차량번호', t.plate], ['압류 · 저당', t.lien], ['사고 여부', t.acc], ['제시번호', t.jesi],
+    ['성능번호', t.perf ? t.perf + ' <a href="' + perf + '" target="_blank" rel="noopener">기록부 ↗</a>' : '-'],
+    ['매매 유형', t.sale + (t.owner ? '<small>소유 매매업자 ' + esc(t.owner) + '</small>' : '')]];
+  sec('card sec', '<h2>제원</h2><dl class="spec-t">' + rows.map(function (r) { return '<div><dt>' + r[0] + '</dt><dd class="num">' + (r[1] || '-') + '</dd></div>'; }).join('') + '</dl>');
+  if (t.notes.length) sec('card sec', '<h2>이 차와 같이 읽을 노트</h2><div class="rows">' +
+    t.notes.map(function (n) { return '<a href="' + noteUrl(n[2]) + '"><span>' + n[0] + '</span><strong>' + esc(n[1]) + '</strong></a>'; }).join('') + '</div>');
+  var same = TRUCKS.filter(function (x) { return x.id !== t.id && x.cat === t.cat; });
+  var others = same.concat(TRUCKS.filter(function (x) { return x.id !== t.id && x.cat !== t.cat; })).slice(0, 3);
+  var sim = sec('card sec list', '<div class="card-h"><h2 style="margin: 0">' + (same.length ? '다른 ' + t.cat + ' 매물' : '다른 매물') + '</h2><a href="trucks.html?cat=' + slug + '">' + t.cat + ' 전체 보기 ›</a></div><div class="grid"></div>');
+  others.forEach(function (x) { sim.lastChild.appendChild(card(x)); });
+
+  // 연락받기
+  var dlg = document.getElementById('askDlg');
+  document.getElementById('askDemo').hidden = !SHOP.demo;
+  document.getElementById('askOpen').onclick = function () { dlg.classList.remove('sent'); dlg.showModal(); };
+  document.getElementById('askClose').onclick = document.getElementById('askClose2').onclick = function () { dlg.close(); };
+  dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
+  document.getElementById('askForm').onsubmit = function (e) {
+    e.preventDefault();
+    var f = e.target, btn = f.querySelector('[type="submit"]'), label = btn.textContent;
+    if (btn.disabled) return;
+    btn.disabled = true; btn.textContent = '보내는 중';
+    var done = function (ok) {
+      btn.disabled = false; btn.textContent = label;
+      document.getElementById('askDone').textContent = ok
+        ? (SHOP.demo ? '신청이 들어갔습니다. 바닥글의 직원 전용 화면에서 방금 남긴 신청을 볼 수 있어요.' : '연락받기 신청을 남겼습니다. 급하시면 전화가 가장 빠릅니다.')
+        : '신청을 보내지 못했습니다. 잠시 뒤 다시 해 보시거나, 전화나 카카오톡으로 연락해 주세요.';
+      if (ok) f.reset();
+      dlg.classList.add('sent');
+    };
+    LEADS.send({ name: f.name.value.trim(), tel: f.tel.value.trim(), msg: f.msg.value.trim(),
+      truck: { id: t.id, title: t.title, price: /^[0-9]/.test(t.price) ? t.price + '만원' : t.price, plate: t.plate || '' } })
+      .then(function () { done(true); }, function () { done(false); });
+  };
+</script>
+</body>
+</html>

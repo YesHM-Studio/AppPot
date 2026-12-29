@@ -36,8 +36,14 @@ function Dialog({ d, close }) {
   );
 }
 
+// 사진을 자르지 않고 다 보여 준다. 남는 자리는 같은 사진을 흐리게 깔아 채운다.
+export function Photo({ src, alt = '', eager }) {
+  const loading = eager ? 'eager' : 'lazy';
+  return <><img className="blur" src={src} alt="" aria-hidden="true" loading={loading} /><img className="full" src={src} alt={alt} loading={loading} /></>;
+}
+
 export function Cover({ item, eager }) {
-  if (item.image) return <img src={item.image} alt="" loading={eager ? 'eager' : 'lazy'} />;
+  if (item.image) return <Photo src={item.image} eager={eager} />;
   return <span className={'cover k-' + item.kind}><Icon n={CAT_ICON[item.category] || 'more'} s={44} /><b>{item.category}</b></span>;
 }
 

@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>트럭 노트</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/shop.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/notes.js"></script>
+<script src="assets/site.js"></script>
+</head>
+<body>
+
+<header class="head" id="head"></header>
+
+<main class="wrap stack">
+  <nav class="crumbs" aria-label="현재 위치"><a href="index.html">홈</a><i>›</i><b>트럭 노트</b></nav>
+
+  <section class="card">
+    <div class="page-h">
+      <h1>트럭 노트</h1>
+      <p>화물차와 특장차를 보기 전에, 사는 사람과 모는 사람 입장에서 실제로 확인할 것들을 적어 둡니다.</p>
+    </div>
+    <div class="chips ntabs" id="ntabs" style="margin-top: 18px; margin-bottom: 8px"></div>
+    <div id="nlist"></div>
+  </section>
+
+  <section class="card contact-card">
+    <div><h2>찾는 차가 안 보이면</h2><p>톤수, 적재함 규격, 예산만 말씀해 주세요. 맞는 차를 찾아봅니다.</p></div>
+    <div class="btns"><a class="btn primary num" href="#tel" data-shop="tel"></a><a class="btn kakao" href="#kakao" target="_blank" rel="noopener">카카오톡</a></div>
+  </section>
+</main>
+
+<footer class="foot" id="foot"></footer>
+
+<script>
+  shell({ page: 'notes', title: '트럭 노트', back: 'index.html' });
+  var NCATS = [['전체', NOTES.length]];
+  NOTES.forEach(function (n) { var c = NCATS.filter(function (x) { return x[0] === n.cat; })[0]; if (c) c[1]++; else NCATS.push([n.cat, 1]); });
+  var ntabs = document.getElementById('ntabs'), nlist = document.getElementById('nlist'), curCat = '전체';
+  function noteThumb(n) { return photo(n.img); }
+  function draw() {
+    [].forEach.call(ntabs.children, function (b) { b.setAttribute('aria-pressed', b._c === curCat ? 'true' : 'false'); });
+    var list = NOTES.filter(function (n) { return curCat === '전체' || n.cat === curCat; });
+    nlist.innerHTML = '';
+    list.forEach(function (n) {
+      var a = el('a', 'nrow', '<div class="ph"><img loading="lazy" src="' + noteThumb(n) + '" alt=""></div>' +
+        '<div><span class="c">' + n.cat + '</span><h3>' + esc(n.title) + '</h3><p>' + esc(n.sum) + '</p><time>' + n.date + '</time></div>');
+      a.href = 'note.html?slug=' + n.slug;
+      nlist.appendChild(a);
+    });
+  }
+  NCATS.forEach(function (c) {
+    var b = el('button', 'chip', c[0] + ' <span class="num">' + c[1] + '</span>');
+    b.type = 'button'; b._c = c[0];
+    b.onclick = function () { curCat = c[0]; draw(); };
+    ntabs.appendChild(b);
+  });
+  draw();
+</script>
+</body>
+</html>

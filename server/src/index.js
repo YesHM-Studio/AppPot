@@ -5,7 +5,7 @@ import { createServer } from 'http';
 import { Server } from 'socket.io';
 import multer from 'multer';
 import db from './db/index.js';
-import { PORT, PUBLIC_DIR, IMG_DIR, SITE_URL, isProd, ROOT } from './config.js';
+import { PORT, PUBLIC_DIR, DEMO_DIR, IMG_DIR, SITE_URL, isProd, ROOT } from './config.js';
 import { userFromToken } from './middleware/auth.js';
 import { setup } from './setup.js';
 import auth from './routes/auth.js';
@@ -28,6 +28,7 @@ app.use((req, res, next) => {
 app.use(express.json({ limit: '100kb' }));
 app.get('/health', (req, res) => res.json({ ok: true }));
 app.use('/uploads/listings', express.static(IMG_DIR, { maxAge: '30d', immutable: true, index: false }));
+app.use('/demo', express.static(DEMO_DIR, { maxAge: '10m', setHeaders: (res) => res.set('X-Robots-Tag', 'noindex') }), (req, res) => res.status(404).type('text').send('없는 화면이에요.'));
 app.use('/api', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 app.use('/api/auth', auth);
 app.use('/api/listings', listings);
@@ -35,7 +36,7 @@ app.use('/api/chat', chat(io));
 app.use('/api/admin', admin);
 app.use('/api', (req, res) => res.status(404).json({ error: '없는 주소예요.' }));
 
-app.get('/robots.txt', (req, res) => res.type('text').send(`User-agent: *\nDisallow: /admin\nDisallow: /my\nDisallow: /chat\nDisallow: /sell\nSitemap: ${SITE_URL}/sitemap.xml\n`));
+app.get('/robots.txt', (req, res) => res.type('text').send(`User-agent: *\nDisallow: /admin\nDisallow: /my\nDisallow: /chat\nDisallow: /sell\nDisallow: /demo/\nSitemap: ${SITE_URL}/sitemap.xml\n`));
 app.get('/sitemap.xml', (req, res) => {
   const rows = db.prepare("SELECT id, updated_at FROM listings WHERE status IN ('live','reserved') ORDER BY published_at DESC LIMIT 5000").all();
   const u = (p, d) => `<url><loc>${SITE_URL}${p}</loc>${d ? `<lastmod>${d.slice(0, 10)}</lastmod>` : ''}</url>`;
