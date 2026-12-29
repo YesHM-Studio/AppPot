@@ -1,117 +1,43 @@
-import { useState, useEffect } from 'react';
-import { Outlet, Link, useLocation } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
-import './Layout.css';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import Icon from './Icon';
+import { useAuth } from '../lib/auth';
 
-const TIMEDEAL_END = new Date('2026-02-25T15:00:00+09:00'); // 한국표준시(서울) 25일 15:00 정각
-
-function useCountdown(target) {
-  const [left, setLeft] = useState(() => {
-    const d = target - new Date();
-    if (d <= 0) return { days: 0, hours: 0, mins: 0, secs: 0 };
-    return {
-      days: Math.floor(d / 864e5),
-      hours: Math.floor((d % 864e5) / 36e5),
-      mins: Math.floor((d % 36e5) / 6e4),
-      secs: Math.floor((d % 6e4) / 1e3),
-    };
-  });
-
-  useEffect(() => {
-    const t = setInterval(() => {
-      const d = target - new Date();
-      if (d <= 0) {
-        setLeft({ days: 0, hours: 0, mins: 0, secs: 0 });
-        clearInterval(t);
-        return;
-      }
-      setLeft({
-        days: Math.floor(d / 864e5),
-        hours: Math.floor((d % 864e5) / 36e5),
-        mins: Math.floor((d % 36e5) / 6e4),
-        secs: Math.floor((d % 6e4) / 1e3),
-      });
-    }, 1000);
-    return () => clearInterval(t);
-  }, [target]);
-
-  return left;
-}
+const Logo = () => <Link to="/" className="logo" aria-label="앱팟 첫 화면"><svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><path d="M5 12h22l-2 13.500a3.500 3.500 0 0 1-3.500 3H10.500a3.500 3.500 0 0 1-3.500-3z" fill="#3182F6" /><path d="M10.500 12V9.500a5.500 5.500 0 0 1 11 0V12" fill="none" stroke="#1B64DA" strokeWidth="2.800" strokeLinecap="round" /><path d="M12.500 21.500 15.200 24l4.800-5.200" fill="none" stroke="#fff" strokeWidth="2.600" strokeLinecap="round" strokeLinejoin="round" /></svg><b>앱팟</b></Link>;
 
 export default function Layout() {
-  const { user } = useAuth();
-  const location = useLocation();
-  const countdown = useCountdown(TIMEDEAL_END);
-
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [location.pathname]);
-
+  const { user, unread } = useAuth(), { pathname } = useLocation();
+  const inRoom = /^\/chat\/./.test(pathname), inSell = pathname.startsWith('/sell'), inItem = pathname.startsWith('/listing/');
+  const n = unread > 99 ? '99+' : unread;
   return (
-    <div className="layout-gmarket">
-      <header className="gmarket-header">
-        <div className="header-inner">
-          <Link to="/" className="logo">AppPot</Link>
-          <div className="search-wrap">
-            <input type="text" placeholder="어떤 서비스를 찾고 계시나요?" className="search-input" />
-            <button type="button" className="search-btn">검색</button>
-          </div>
-          <div className="header-utils">
-            {user ? (
-              <>
-                <Link to="/mypage">마이페이지</Link>
-                <span className="util-divider" aria-hidden />
-                <Link to="/chat">채팅</Link>
-              </>
-            ) : (
-              <>
-                <Link to="/login" className="util-btn">로그인</Link>
-                <Link to="/register" className="util-btn join">회원가입</Link>
-              </>
-            )}
+    <div className={'app' + (inRoom ? ' in-room' : '') + (inSell || inItem ? ' no-tab' : '')}>
+      <a className="skip" href="#main">본문으로 건너뛰기</a>
+      <header className="top">
+        <div className="wrap">
+          <Logo />
+          <nav aria-label="주 메뉴"><NavLink to="/listings">매물 보기</NavLink><NavLink to="/guide">안전 거래 안내</NavLink>{user?.role === 'admin' && <NavLink to="/admin">관리자</NavLink>}</nav>
+          <div className="top-r">
+            {user ? <><NavLink to="/chat" className="tl">채팅{unread > 0 && <i className="n" aria-label={`새 메시지 ${n}개`}>{n}</i>}</NavLink><NavLink to="/my" className="tl">내 앱팟</NavLink></>
+              : <><Link to="/login" className="tl">로그인</Link><Link to="/register" className="tl hide-s">회원가입</Link></>}
+            <Link to="/sell" className="btn pri sm hide-s">내 사이트 팔기</Link>
           </div>
         </div>
       </header>
-      <nav className="gmarket-nav">
-        <div className="nav-inner">
-          <Link to="/projects?tab=best" className={`nav-item nav-item-best ${location.pathname === '/projects' && (!location.search.includes('tab=') || location.search.includes('tab=best')) ? 'on' : ''}`}>
-            <span className="nav-stars" aria-hidden>
-              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
-              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
-              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
-            </span>
-            베스트
-          </Link>
-          <span className="nav-divider" aria-hidden />
-          <Link to="/projects?tab=timedeal" className={`nav-item nav-item-timedeal ${location.pathname === '/projects' && location.search.includes('tab=timedeal') ? 'on' : ''}`}>
-            <span className="nav-timedeal">
-              {countdown.days > 0 || countdown.hours > 0 || countdown.mins > 0 || countdown.secs > 0 ? (
-                <>{String(countdown.days * 24 + countdown.hours).padStart(2,'0')}:{String(countdown.mins).padStart(2,'0')}:{String(countdown.secs).padStart(2,'0')}</>
-              ) : (
-                '종료'
-              )}
-            </span>
-            타임딜
-          </Link>
-          {user?.role === 'admin' && <Link to="/admin" className="nav-item">관리자</Link>}
-        </div>
-      </nav>
-      <main className="gmarket-main">
-        <Outlet />
-      </main>
-      <footer className="gmarket-footer">
-        <div className="footer-inner">
-          <div className="footer-brand">
-            <Link to="/" className="footer-logo">AppPot</Link>
-          </div>
-          <div className="footer-info">
-            <p className="footer-line">상호 : PixelStudio | 대표자명 : 강숙희</p>
-            <p className="footer-line">사업자등록번호 : 424-11-02587 | 통신판매업신고번호 : 제 2023-대전유성-1254호</p>
-            <hr className="footer-divider" />
-            <p className="footer-copyright">© AppPot - 노현민 스튜디오 유통회사</p>
-          </div>
+      <main id="main"><Outlet /></main>
+      <footer className="foot">
+        <div className="wrap">
+          <nav aria-label="하단 메뉴"><Link to="/guide">안전 거래 안내</Link><Link to="/terms">이용약관</Link><Link to="/privacy"><b>개인정보처리방침</b></Link></nav>
+          <p>앱팟은 통신판매중개자이며 거래의 당사자가 아닙니다. 매물 정보와 거래에 대한 책임은 판매자와 구매자에게 있습니다.</p>
+          <p>PixelStudio · 대표 강숙희 · 사업자등록번호 424-11-02587 · 통신판매업신고 제 2023-대전유성-1254호 · 고객센터 <a href="tel:01044908305">010-4490-8305</a></p>
+          <p>© AppPot</p>
         </div>
       </footer>
+      <nav className="tabs" aria-label="바로가기">
+        <NavLink to="/" end><Icon n="home" />홈</NavLink>
+        <NavLink to="/listings"><Icon n="search" />매물</NavLink>
+        <NavLink to="/sell" className="mid"><span><Icon n="plus" s={24} /></span>팔기</NavLink>
+        <NavLink to="/chat"><Icon n="chat" />채팅{unread > 0 && <i className="n">{n}</i>}</NavLink>
+        <NavLink to={user ? '/my' : '/login'}><Icon n="user" />{user ? '내 앱팟' : '로그인'}</NavLink>
+      </nav>
     </div>
   );
 }

@@ -1,118 +1,109 @@
-import initSqlJs from 'sql.js';
-import { fileURLToPath } from 'url';
-import { dirname, join } from 'path';
-import fs from 'fs';
-import { initDb } from './schema.js';
+import Database from 'better-sqlite3';
+import { DB_FILE } from '../config.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
-const dataDir = join(__dirname, '../../data');
-const dbPath = join(dataDir, 'apppot.db');
+const db = new Database(DB_FILE);
+db.pragma('journal_mode = WAL');
+db.pragma('foreign_keys = ON');
+db.pragma('busy_timeout = 4000');
 
-let db;
+db.exec(`
+  CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 
-async function init() {
-  if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
-  const SQL = await initSqlJs();
-  if (fs.existsSync(dbPath)) {
-    const buf = fs.readFileSync(dbPath);
-    db = new SQL.Database(buf);
-    migrate(db);
-    save();
-  } else {
-    db = new SQL.Database();
-    initDb(db);
-    migrate(db);  // 새 DB에도 migrate 적용 (is_commission 등 컬럼 추가)
-    save();
-  }
-}
+  CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    login_id TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    password TEXT NOT NULL,
+    name TEXT NOT NULL,
+    email TEXT,
+    role TEXT NOT NULL DEFAULT 'member' CHECK(role IN ('member','admin')),
+    status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','suspended','withdrawn')),
+    token_ver INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL
+  );
 
-function migrate(database) {
-  try {
-    database.exec(`ALTER TABLE users ADD COLUMN recovery_email TEXT`);
-  } catch (_) {}
-  try {
-    database.exec(`ALTER TABLE users ADD COLUMN is_active INTEGER DEFAULT 1`);
-  } catch (_) {}
-  try {
-    database.exec(`
-      CREATE TABLE IF NOT EXISTS password_reset_codes (
-        id TEXT PRIMARY KEY,
-        user_id TEXT NOT NULL,
-        code TEXT NOT NULL,
-        expires_at DATETIME NOT NULL,
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-      )
-    `);
-  } catch (_) {}
-  try {
-    database.exec(`ALTER TABLE users ADD COLUMN name_change_count INTEGER DEFAULT 0`);
-  } catch (_) {}
-  try {
-    database.exec(`ALTER TABLE users ADD COLUMN name_last_changed TEXT`);
-  } catch (_) {}
-  try {
-    database.exec(`ALTER TABLE users ADD COLUMN email_last_changed TEXT`);
-  } catch (_) {}
-  try {
-    database.exec(`ALTER TABLE projects ADD COLUMN is_draft INTEGER DEFAULT 0`);
-  } catch (_) {}
-  try {
-    database.exec(`ALTER TABLE projects ADD COLUMN is_commission INTEGER DEFAULT 0`);
-  } catch (_) {}
-  try {
-    database.exec(`ALTER TABLE projects ADD COLUMN thumbnail_url TEXT`);
-  } catch (_) {}
-  try {
-    database.exec(`ALTER TABLE projects ADD COLUMN start_price INTEGER`);
-  } catch (_) {}
-  try {
-    database.exec(`ALTER TABLE projects ADD COLUMN options_json TEXT`);
-  } catch (_) {}
-}
+  CREATE TABLE IF NOT EXISTS listings (
+    id TEXT PRIMARY KEY,
+    no INTEGER UNIQUE,
+    seller_id TEXT NOT NULL REFERENCES users(id),
+    kind TEXT NOT NULL DEFAULT 'web' CHECK(kind IN ('web','app','etc')),
+    category TEXT NOT NULL DEFAULT '기타',
+    title TEXT NOT NULL,
+    summary TEXT NOT NULL DEFAULT '',
+    description TEXT NOT NULL DEFAULT '',
+    price INTEGER,
+    negotiable INTEGER NOT NULL DEFAULT 0,
+    started_ym TEXT,
+    revenue INTEGER,
+    cost INTEGER,
+    visitors INTEGER,
+    tech TEXT NOT NULL DEFAULT '',
+    demo_url TEXT NOT NULL DEFAULT '',
+    includes TEXT NOT NULL DEFAULT '[]',
+    domain_mode TEXT NOT NULL DEFAULT 'none' CHECK(domain_mode IN ('include','exclude','none')),
+    support_days INTEGER NOT NULL DEFAULT 0,
+    reason TEXT NOT NULL DEFAULT '',
+    caution TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft','pending','live','reserved','sold','hidden','rejected','deleted')),
+    review_note TEXT NOT NULL DEFAULT '',
+    owner_ok INTEGER NOT NULL DEFAULT 0,
+    views INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    published_at TEXT,
+    sold_at TEXT
+  );
+  CREATE INDEX IF NOT EXISTS ix_listings_status ON listings(status, published_at);
+  CREATE INDEX IF NOT EXISTS ix_listings_seller ON listings(seller_id);
 
-let saveTimer = null;
-function save() {
-  if (!db) return;
-  if (saveTimer) return; // 디바운스
-  saveTimer = setImmediate(() => {
-    saveTimer = null;
-    try {
-      fs.writeFileSync(dbPath, Buffer.from(db.export()));
-    } catch (e) {
-      console.error('DB save error:', e.message);
-    }
-  });
-}
+  CREATE TABLE IF NOT EXISTS images (
+    id TEXT PRIMARY KEY,
+    listing_id TEXT NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
+    file TEXT NOT NULL,
+    sort INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS ix_images_listing ON images(listing_id, sort);
 
-function prepare(sql) {
-  return {
-    run: (...params) => {
-      const stmt = db.prepare(sql);
-      stmt.bind(params);
-      stmt.step();
-      stmt.free();
-      save();
-    },
-    get: (...params) => {
-      const stmt = db.prepare(sql);
-      stmt.bind(params);
-      const result = stmt.step() ? stmt.getAsObject() : undefined;
-      stmt.free();
-      return result;
-    },
-    all: (...params) => {
-      const stmt = db.prepare(sql);
-      stmt.bind(params);
-      const rows = [];
-      while (stmt.step()) rows.push(stmt.getAsObject());
-      stmt.free();
-      return rows;
-    }
-  };
-}
+  CREATE TABLE IF NOT EXISTS favorites (
+    user_id TEXT NOT NULL REFERENCES users(id),
+    listing_id TEXT NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, listing_id)
+  );
 
-// Init is async - we need to call it before using
-await init();
+  CREATE TABLE IF NOT EXISTS rooms (
+    id TEXT PRIMARY KEY,
+    listing_id TEXT NOT NULL REFERENCES listings(id),
+    buyer_id TEXT NOT NULL REFERENCES users(id),
+    seller_id TEXT NOT NULL REFERENCES users(id),
+    created_at TEXT NOT NULL,
+    last_at TEXT NOT NULL,
+    buyer_read_at TEXT NOT NULL DEFAULT '',
+    seller_read_at TEXT NOT NULL DEFAULT '',
+    UNIQUE(listing_id, buyer_id)
+  );
 
-export default { prepare, exec: (s) => { db.exec(s); save(); } };
+  CREATE TABLE IF NOT EXISTS messages (
+    id TEXT PRIMARY KEY,
+    room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+    sender_id TEXT NOT NULL REFERENCES users(id),
+    body TEXT NOT NULL DEFAULT '',
+    file TEXT,
+    file_name TEXT,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS ix_messages_room ON messages(room_id, created_at);
+
+  CREATE TABLE IF NOT EXISTS reports (
+    id TEXT PRIMARY KEY,
+    listing_id TEXT NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
+    reporter_id TEXT NOT NULL REFERENCES users(id),
+    reason TEXT NOT NULL,
+    detail TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','done')),
+    created_at TEXT NOT NULL,
+    UNIQUE(listing_id, reporter_id)
+  );
+`);
+
+export const now = () => new Date().toISOString();
+export default db;

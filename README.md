@@ -1,61 +1,25 @@
-# AppPot - 재능거래 플랫폼
+# 앱팟 (appot.kr)
 
-크몽 스타일의 의뢰자-판매자 연결 플랫폼입니다.
+운영하던 웹사이트와 앱을 사고파는 중고 장터.
 
-## 🌐 사이트 배포 (Render)
+- 회원이 매물을 올리면 관리자가 확인한 뒤 공개된다.
+- 구매자는 매물에서 바로 판매자와 채팅한다. 대금은 앱팟이 받지 않는다.
+- 화면은 React(Vite), 서버는 Node.js(Express, Socket.IO), 자료는 SQLite 파일 하나와 사진 폴더.
 
-1. [Render](https://render.com) 가입 → **New** → **Web Service**
-2. GitHub 저장소 연결 후 **AppPot** 선택
-3. 설정:
-   - **Build Command:** `npm run install:all && npm run build`
-   - **Start Command:** `npm start`
-   - **Root Directory:** (비워두기)
-4. **Create Web Service** 클릭
-5. 배포 완료 후 생성된 URL로 접속 (예: `https://apppot-xxxx.onrender.com`)
-
-## 로컬 실행 방법
+## 내 컴퓨터에서 켜기 (Node.js 22 이상)
 
 ```bash
-# 1. 의존성 설치
 npm run install:all
-
-# 2. DB 초기화 (최초 1회)
-cd server && npm run db:init
-
-# 3. 개발 서버 실행 (백엔드 + 프론트엔드 동시)
-npm run dev
+cp server/.env.example server/.env   # 관리자 아이디와 비밀번호(10자 이상)를 채운다
+npm run build && npm start           # http://localhost:3001
+npm test                             # 자동 시험
 ```
 
-- 프론트엔드: http://localhost:5173
-- 백엔드 API: http://localhost:3001
+## Render 배포
 
-**프로덕션 실행 (로컬):**
-```bash
-npm run build && npm run start:local
-```
-- http://localhost:5000 에서 프론트+백엔드 동시 실행
+`render.yaml` 에 설정이 있다. 지켜야 할 것 두 가지:
 
-**Render 배포:** [RENDER_DEPLOY.md](./RENDER_DEPLOY.md) 참고
+1. **디스크를 꼭 붙인다.** `DATA_DIR`(`/var/data`)에 디스크가 없으면 재배포할 때 회원과 매물이 모두 사라진다.
+2. **`ADMIN_LOGIN`, `ADMIN_PASSWORD` 는 Render 화면에서만 입력한다.** 이 저장소는 공개 상태라 파일에 적으면 누구나 볼 수 있다.
 
-## 기본 계정
-
-| 구분 | 이메일 | 비밀번호 |
-|------|--------|----------|
-| 관리자 | admin@apppot.com | admin123 |
-
-## 주요 기능
-
-- 회원가입 (의뢰자/판매자)
-- 의뢰 등록 (제목, 카테고리, 예산, 마감일, 파일첨부)
-- 판매자 프로필/포트폴리오
-- 견적 제안 및 수락
-- 1:1 채팅
-- 에스크로 결제 구조 (PG 연동 대비)
-- 관리자 페이지
-
-## 기술 스택
-
-- Frontend: React, Vite, React Router
-- Backend: Node.js, Express
-- DB: SQLite
-- 실시간: Socket.io
+도메인 `appot.kr` 은 호스팅케이알에서 관리하며 A 레코드 `216.24.57.1`, `www` CNAME `apppot.onrender.com` 으로 연결돼 있다.

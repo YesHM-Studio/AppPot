@@ -1,50 +1,58 @@
-import { Routes, Route, Navigate } from 'react-router-dom';
-import { useAuth } from './context/AuthContext';
+import { lazy, Suspense, useEffect } from 'react';
+import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import Layout from './components/Layout';
+import { Empty, Loading, useTitle } from './components/ui';
+import { useAuth } from './lib/auth';
 import Home from './pages/Home';
-import Login from './pages/Login';
-import Register from './pages/Register';
-import Projects from './pages/Projects';
-import ProjectsBest from './pages/ProjectsBest';
-import ProjectDetail from './pages/ProjectDetail';
-import ProjectCreate from './pages/ProjectCreate';
-import SellersComingSoon from './pages/SellersComingSoon';
-import SellerDetail from './pages/SellerDetail';
-import MyPage from './pages/MyPage';
-import Chat from './pages/Chat';
-import Admin from './pages/Admin';
-import FindPassword from './pages/FindPassword';
-import Community from './pages/Community';
-import UsedWebApp from './pages/UsedWebApp';
+import Listings from './pages/Listings';
+import Listing from './pages/Listing';
+import { FindPassword, Login, Register } from './pages/Auth';
+import { Guide, Privacy, Terms } from './pages/Docs';
+const Sell = lazy(() => import('./pages/Sell')), My = lazy(() => import('./pages/My')), Chat = lazy(() => import('./pages/Chat')), Admin = lazy(() => import('./pages/Admin'));
 
-function ProtectedRoute({ children, requireAdmin }) {
-  const { user, loading } = useAuth();
-  if (loading) return <div style={{ padding: 48, textAlign: 'center' }}>로딩 중...</div>;
-  if (!user) return <Navigate to="/login" replace />;
-  if (requireAdmin && user.role !== 'admin') return <Navigate to="/" replace />;
+function Need({ children, admin }) {
+  const { user, ready } = useAuth(), loc = useLocation();
+  if (!ready) return <Loading />;
+  if (!user) return <Navigate to="/login" replace state={{ from: loc.pathname + loc.search }} />;
+  if (admin && user.role !== 'admin') return <Navigate to="/" replace />;
   return children;
 }
 
+function NotFound() {
+  useTitle('없는 화면');
+  return <div className="wrap page"><Empty icon="search" title="없는 화면이에요"><p>주소가 바뀌었거나 지워진 화면이에요.</p><Link className="btn pri" to="/">첫 화면으로</Link></Empty></div>;
+}
+
 export default function App() {
+  const { pathname } = useLocation();
+  useEffect(() => { if (!pathname.startsWith('/chat')) window.scrollTo(0, 0); }, [pathname]);
   return (
-    <Routes>
-      <Route path="/" element={<Layout />}>
-        <Route index element={<Home />} />
-        <Route path="login" element={<Login />} />
-        <Route path="register" element={<Register />} />
-        <Route path="find-password" element={<FindPassword />} />
-        <Route path="projects" element={<Projects />} />
-        <Route path="projects/best" element={<ProjectsBest />} />
-        <Route path="projects/new" element={<ProtectedRoute><ProjectCreate /></ProtectedRoute>} />
-        <Route path="projects/:id" element={<ProjectDetail />} />
-        <Route path="sellers" element={<SellersComingSoon />} />
-        <Route path="community" element={<Community />} />
-        <Route path="service/used-webapp" element={<UsedWebApp />} />
-        <Route path="sellers/:id" element={<SellerDetail />} />
-        <Route path="mypage" element={<ProtectedRoute><MyPage /></ProtectedRoute>} />
-        <Route path="chat" element={<ProtectedRoute><Chat /></ProtectedRoute>} />
-        <Route path="admin" element={<ProtectedRoute requireAdmin><Admin /></ProtectedRoute>} />
-      </Route>
-    </Routes>
+    <Suspense fallback={<Loading />}>
+      <Routes>
+        <Route element={<Layout />}>
+          <Route index element={<Home />} />
+          <Route path="listings" element={<Listings />} />
+          <Route path="listing/:id" element={<Listing />} />
+          <Route path="sell" element={<Need><Sell key="new" /></Need>} />
+          <Route path="sell/:id" element={<Need><Sell /></Need>} />
+          <Route path="my" element={<Need><My /></Need>} />
+          <Route path="chat" element={<Need><Chat /></Need>} />
+          <Route path="chat/:id" element={<Need><Chat /></Need>} />
+          <Route path="admin" element={<Need admin><Admin /></Need>} />
+          <Route path="login" element={<Login />} />
+          <Route path="register" element={<Register />} />
+          <Route path="find-password" element={<FindPassword />} />
+          <Route path="guide" element={<Guide />} />
+          <Route path="terms" element={<Terms />} />
+          <Route path="privacy" element={<Privacy />} />
+          {/* 예전 주소로 들어온 손님 */}
+          <Route path="service/used-webapp" element={<Navigate to="/listings" replace />} />
+          <Route path="projects/new" element={<Navigate to="/sell" replace />} />
+          <Route path="projects/*" element={<Navigate to="/listings" replace />} />
+          <Route path="mypage" element={<Navigate to="/my" replace />} />
+          <Route path="*" element={<NotFound />} />
+        </Route>
+      </Routes>
+    </Suspense>
   );
 }

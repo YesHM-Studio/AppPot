@@ -1,163 +1,96 @@
 import { Router } from 'express';
 import path from 'path';
-import { fileURLToPath } from 'url';
+import fs from 'fs';
 import multer from 'multer';
-import db from '../db/index.js';
-import { authMiddleware } from '../middleware/auth.js';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID as uuid } from 'crypto';
+import db, { now } from '../db/index.js';
+import { member } from '../middleware/auth.js';
+import { CHAT_DIR } from '../config.js';
+import { Bad, h, str, limit, rm } from '../lib.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+export default function chat(io) {
+  const r = Router();
+  r.use(member);
+  const OK_EXT = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.pdf', '.txt', '.zip', '.xlsx', '.docx', '.pptx', '.hwp', '.hwpx'];
+  const upload = multer({ dest: path.join(CHAT_DIR, '../tmp'), limits: { fileSize: 20 * 1024 * 1024, files: 1 } });
 
-const chatStorage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, path.join(__dirname, '../../uploads')),
-  filename: (req, file, cb) => cb(null, `chat-${uuidv4()}-${(file.originalname || 'file').replace(/[^a-zA-Z0-9._-]/g, '_')}`)
-});
-const chatUpload = multer({
-  storage: chatStorage,
-  limits: { fileSize: 1024 * 1024 * 1024 }
-});
+  const getRoom = db.prepare('SELECT * FROM rooms WHERE id = ?');
+  const inRoom = (req) => {
+    const x = getRoom.get(req.params.id);
+    if (!x || (x.buyer_id !== req.user.id && x.seller_id !== req.user.id)) throw new Bad('대화를 찾을 수 없어요.', 404);
+    return x;
+  };
+  const msgOut = (m) => ({ id: m.id, room_id: m.room_id, sender_id: m.sender_id, body: m.body, file_name: m.file_name, created_at: m.created_at });
+  const markRead = (room, uid) => db.prepare(`UPDATE rooms SET ${room.buyer_id === uid ? 'buyer_read_at' : 'seller_read_at'} = ? WHERE id = ?`).run(now(), room.id);
 
-const router = Router();
-
-router.get('/rooms', authMiddleware, (req, res) => {
-  if (req.user.role === 'admin') {
-    const rooms = db.prepare(`
-      SELECT cr.*, p.title as project_title, p.id as project_id,
-      u1.name as client_name, u2.name as seller_name
-      FROM chat_rooms cr
-      JOIN projects p ON cr.project_id = p.id
-      JOIN users u1 ON cr.client_id = u1.id
-      JOIN users u2 ON cr.seller_id = u2.id
-      ORDER BY cr.created_at DESC
-    `).all();
-    return res.json(rooms);
-  }
-  const rooms = db.prepare(`
-    SELECT cr.*, p.title as project_title, p.id as project_id,
-    u1.name as client_name, u2.name as seller_name
-    FROM chat_rooms cr
-    JOIN projects p ON cr.project_id = p.id
-    JOIN users u1 ON cr.client_id = u1.id
-    JOIN users u2 ON cr.seller_id = u2.id
-    WHERE cr.client_id = ? OR cr.seller_id = ?
-  `).all(req.user.id, req.user.id);
-  res.json(rooms);
-});
-
-router.get('/rooms/:roomId/messages', authMiddleware, (req, res) => {
-  const room = db.prepare('SELECT * FROM chat_rooms WHERE id = ?').get(req.params.roomId);
-  if (!room) return res.status(404).json({ error: '채팅방을 찾을 수 없습니다.' });
-  const isParticipant = room.client_id === req.user.id || room.seller_id === req.user.id;
-  if (!isParticipant && req.user.role !== 'admin') {
-    return res.status(403).json({ error: '접근 권한이 없습니다.' });
-  }
-  const messages = db.prepare(`
-    SELECT m.*, u.name as sender_name
-    FROM chat_messages m JOIN users u ON m.sender_id = u.id
-    WHERE m.room_id = ? ORDER BY m.created_at ASC
-  `).all(req.params.roomId);
-  res.json(messages);
-});
-
-router.post('/rooms', authMiddleware, (req, res) => {
-  const { project_id, seller_id } = req.body;
-  if (!project_id || !seller_id) return res.status(400).json({ error: 'project_id, seller_id 필요' });
-  const project = db.prepare('SELECT * FROM projects WHERE id = ?').get(project_id);
-  if (!project || project.client_id !== req.user.id) return res.status(403).json({ error: '권한 없음' });
-
-  let room = db.prepare('SELECT * FROM chat_rooms WHERE project_id = ? AND client_id = ? AND seller_id = ?')
-    .get(project_id, req.user.id, seller_id);
-  if (!room) {
-    const id = uuidv4();
-    db.prepare('INSERT INTO chat_rooms (id, project_id, client_id, seller_id) VALUES (?, ?, ?, ?)')
-      .run(id, project_id, req.user.id, seller_id);
-    room = db.prepare('SELECT * FROM chat_rooms WHERE id = ?').get(id);
-  }
-  res.json(room);
-});
-
-/** 커미션 상품 구매 문의: 구매자(client_id) ↔ 관리자(seller_id). 관리자는 채팅 목록에서 동일하게 수신 */
-router.post('/rooms/commission-inquiry', authMiddleware, (req, res) => {
-  const { project_id, purchase_summary } = req.body;
-  if (!project_id) return res.status(400).json({ error: 'project_id가 필요합니다.' });
-
-  const project = db.prepare('SELECT * FROM projects WHERE id = ?').get(project_id);
-  if (!project) return res.status(404).json({ error: '프로젝트를 찾을 수 없습니다.' });
-  if (project.is_commission !== 1) {
-    return res.status(400).json({ error: '커미션 상품만 구매 문의 채팅을 열 수 있습니다.' });
+  function send(room, uid, body, file = null, name = null) {
+    const m = { id: uuid(), room_id: room.id, sender_id: uid, body, file, file_name: name, created_at: now() };
+    db.transaction(() => {
+      db.prepare('INSERT INTO messages (id, room_id, sender_id, body, file, file_name, created_at) VALUES (@id,@room_id,@sender_id,@body,@file,@file_name,@created_at)').run(m);
+      db.prepare('UPDATE rooms SET last_at = ? WHERE id = ?').run(m.created_at, room.id);
+      markRead(room, uid);
+    })();
+    io.to(`u:${room.buyer_id}`).to(`u:${room.seller_id}`).emit('message', msgOut(m));
+    return msgOut(m);
   }
 
-  const admin = db.prepare(`SELECT id FROM users WHERE role = 'admin' ORDER BY created_at ASC LIMIT 1`).get();
-  if (!admin) return res.status(500).json({ error: '관리자 계정이 없습니다.' });
+  r.get('/rooms', h((req, res) => {
+    const id = req.user.id;
+    res.json(db.prepare(`
+      SELECT r.id, r.last_at, r.listing_id, l.title, l.status, l.price, l.kind, r.buyer_id = @id AS buying,
+        CASE WHEN r.buyer_id = @id THEN s.name ELSE b.name END other,
+        (SELECT CASE WHEN m.file_name IS NOT NULL THEN '파일: ' || m.file_name ELSE m.body END FROM messages m WHERE m.room_id = r.id ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1) last,
+        (SELECT COUNT(*) FROM messages m WHERE m.room_id = r.id AND m.sender_id <> @id AND m.created_at > CASE WHEN r.buyer_id = @id THEN r.buyer_read_at ELSE r.seller_read_at END) unread
+      FROM rooms r JOIN listings l ON l.id = r.listing_id JOIN users b ON b.id = r.buyer_id JOIN users s ON s.id = r.seller_id
+      WHERE r.buyer_id = @id OR r.seller_id = @id ORDER BY r.last_at DESC`).all({ id }));
+  }));
 
-  const buyerId = req.user.id;
-  if (buyerId === admin.id) {
-    return res.status(400).json({ error: '관리자 계정으로는 구매 문의 채팅을 열 수 없습니다. 일반 회원으로 로그인해 주세요.' });
-  }
+  // 매물 문의: 처음이면 방을 만들고 첫 글을 보낸다.
+  r.post('/rooms', h((req, res) => {
+    limit(`room:${req.user.id}`, 30, 3600000);
+    const l = db.prepare('SELECT * FROM listings WHERE id = ?').get(str(req.body?.listing_id, 60)), body = str(req.body?.body, 2000);
+    if (!l || !['live', 'reserved'].includes(l.status)) throw new Bad('지금은 문의할 수 없는 매물이에요.');
+    if (l.seller_id === req.user.id) throw new Bad('내 매물에는 문의할 수 없어요.');
+    let room = db.prepare('SELECT * FROM rooms WHERE listing_id = ? AND buyer_id = ?').get(l.id, req.user.id);
+    if (!room && !body) throw new Bad('문의 내용을 적어 주세요.');
+    if (!room) {
+      const id = uuid(), t = now();
+      db.prepare('INSERT INTO rooms (id, listing_id, buyer_id, seller_id, created_at, last_at) VALUES (?,?,?,?,?,?)').run(id, l.id, req.user.id, l.seller_id, t, t);
+      room = getRoom.get(id);
+    }
+    if (body) send(room, req.user.id, body);
+    res.json({ id: room.id });
+  }));
 
-  let room = db.prepare(
-    'SELECT * FROM chat_rooms WHERE project_id = ? AND client_id = ? AND seller_id = ?'
-  ).get(project_id, buyerId, admin.id);
+  r.get('/rooms/:id/messages', h((req, res) => {
+    const room = inRoom(req); markRead(room, req.user.id);
+    res.json(db.prepare('SELECT * FROM (SELECT *, rowid rid FROM messages WHERE room_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 300) ORDER BY created_at, rid').all(room.id).map(msgOut));
+  }));
+  r.post('/rooms/:id/read', h((req, res) => { markRead(inRoom(req), req.user.id); res.json({ ok: true }); }));
 
-  const isNew = !room;
-  if (isNew) {
-    const id = uuidv4();
-    db.prepare('INSERT INTO chat_rooms (id, project_id, client_id, seller_id) VALUES (?, ?, ?, ?)')
-      .run(id, project_id, buyerId, admin.id);
-    room = db.prepare('SELECT * FROM chat_rooms WHERE id = ?').get(id);
-  }
+  r.post('/rooms/:id/messages', h((req, res) => {
+    limit(`msg:${req.user.id}`, 60, 60000, '메시지를 너무 빨리 보내고 있어요.');
+    const room = inRoom(req), body = str(req.body?.body, 2000);
+    if (!body) throw new Bad('내용을 적어 주세요.');
+    res.json(send(room, req.user.id, body));
+  }));
 
-  const summary = (purchase_summary && String(purchase_summary).trim()) || `[구매 문의] ${project.title}`;
-  if (isNew) {
-    const msgId = uuidv4();
-    db.prepare('INSERT INTO chat_messages (id, room_id, sender_id, content) VALUES (?, ?, ?, ?)')
-      .run(msgId, room.id, buyerId, summary);
-  }
+  r.post('/rooms/:id/files', upload.single('file'), h((req, res) => {
+    const f = req.file; if (!f) throw new Bad('파일을 골라 주세요.');
+    try {
+      limit(`file:${req.user.id}`, 30, 3600000);
+      const room = inRoom(req), name = str(Buffer.from(f.originalname, 'latin1').toString('utf8').replace(/[\\/\x00-\x1f]/g, '_'), 120) || '파일', ext = path.extname(name).toLowerCase();
+      if (!OK_EXT.includes(ext)) throw new Bad('사진·PDF·문서·ZIP 파일만 보낼 수 있어요.');
+      const file = uuid() + ext; fs.renameSync(f.path, path.join(CHAT_DIR, file));
+      res.json(send(room, req.user.id, '', file, name));
+    } catch (e) { rm(f.path); throw e; }
+  }));
 
-  res.json(room);
-});
-
-const MARKETPLACE_INQUIRY_PROJECT_ID = 'marketplace-listings-inquiry';
-
-/** 매물장 예시 매물 문의: 매 클릭마다 메시지 추가, 관리자와 동일 채팅 스레드 */
-router.post('/rooms/marketplace-inquiry', authMiddleware, (req, res) => {
-  const { inquiry } = req.body;
-  const project = db.prepare('SELECT * FROM projects WHERE id = ?').get(MARKETPLACE_INQUIRY_PROJECT_ID);
-  if (!project) {
-    return res.status(500).json({ error: '매물장 문의가 아직 설정되지 않았습니다. 서버를 한 번 재시작해 주세요.' });
-  }
-
-  const admin = db.prepare(`SELECT id FROM users WHERE role = 'admin' ORDER BY created_at ASC LIMIT 1`).get();
-  if (!admin) return res.status(500).json({ error: '관리자 계정이 없습니다.' });
-
-  const buyerId = req.user.id;
-  if (buyerId === admin.id) {
-    return res.status(400).json({ error: '관리자 계정으로는 문의 채팅을 열 수 없습니다.' });
-  }
-
-  let room = db.prepare(
-    'SELECT * FROM chat_rooms WHERE project_id = ? AND client_id = ? AND seller_id = ?'
-  ).get(MARKETPLACE_INQUIRY_PROJECT_ID, buyerId, admin.id);
-
-  if (!room) {
-    const id = uuidv4();
-    db.prepare('INSERT INTO chat_rooms (id, project_id, client_id, seller_id) VALUES (?, ?, ?, ?)')
-      .run(id, MARKETPLACE_INQUIRY_PROJECT_ID, buyerId, admin.id);
-    room = db.prepare('SELECT * FROM chat_rooms WHERE id = ?').get(id);
-  }
-
-  const text = (inquiry && String(inquiry).trim()) || '[매물 문의]';
-  const msgId = uuidv4();
-  db.prepare('INSERT INTO chat_messages (id, room_id, sender_id, content) VALUES (?, ?, ?, ?)')
-    .run(msgId, room.id, buyerId, text);
-
-  res.json(room);
-});
-
-router.post('/upload', authMiddleware, chatUpload.single('file'), (req, res) => {
-  if (!req.file) return res.status(400).json({ error: '파일이 없습니다.' });
-  res.json({ url: `/uploads/${req.file.filename}`, filename: req.file.originalname || req.file.filename });
-});
-
-export default router;
+  // 채팅 파일은 대화 당사자만 내려받는다.
+  r.get('/rooms/:id/files/:mid', h((req, res) => {
+    const room = inRoom(req), m = db.prepare('SELECT * FROM messages WHERE id = ? AND room_id = ?').get(req.params.mid, room.id);
+    if (!m?.file) throw new Bad('파일을 찾을 수 없어요.', 404);
+    res.download(path.join(CHAT_DIR, m.file), m.file_name);
+  }));
+  return r;
+}

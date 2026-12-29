@@ -1,13 +1,11 @@
 node_modules/
 dist/
 server/data/
-server/uploads/
 server/public/
 .env
+.env.*
+!.env.example
 .DS_Store
-.last-port
-.chrome-dev-session/
 .cursor/
 .vscode/
-# repo 루트의 public만 무시 (Vite 정적 파일은 client/public 에 두고 추적)
-/public/
+.claude/

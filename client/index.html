@@ -1,22 +1,22 @@
 <!DOCTYPE html>
 <html lang="ko">
-  <head>
-    <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
-    <title>AppPot</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-  </head>
-  <body>
-    <div id="root">
-      <div style="display:flex;align-items:center;justify-content:center;min-height:100vh;color:#666;font-family:sans-serif;">로딩 중...</div>
-    </div>
-    <script type="module" src="/src/main.jsx"></script>
-    <script>
-      setTimeout(function(){ var r=document.getElementById('root'); if(r&&r.innerHTML.includes('로딩 중')){ r.innerHTML='<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;color:#666;font-family:sans-serif;padding:24px;"><p>페이지를 불러오지 못했습니다.</p><button onclick="location.reload()" style="margin-top:12px;padding:10px 20px;cursor:pointer;">새로고침</button></div>'; } }, 8000);
-    </script>
-  </body>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>앱팟 - 중고 사이트·앱 거래</title>
+<meta name="description" content="운영하던 웹사이트와 앱을 사고파는 곳. 소스코드와 도메인까지 무엇을 넘겨받는지 확인하고 판매자와 바로 이야기하세요.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="앱팟">
+<meta property="og:title" content="앱팟 - 중고 사이트·앱 거래">
+<meta property="og:description" content="운영하던 웹사이트와 앱을 사고파는 곳. 무엇을 넘겨받는지 확인하고 판매자와 바로 이야기하세요.">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+</head>
+<body>
+<div id="root"></div>
+<noscript>앱팟을 보려면 자바스크립트를 켜 주세요.</noscript>
+<script type="module" src="/src/main.jsx"></script>
+</body>
 </html>

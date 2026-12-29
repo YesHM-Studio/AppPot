@@ -1,251 +1,84 @@
 import { Router } from 'express';
-import path from 'path';
-import { fileURLToPath } from 'url';
-import multer from 'multer';
 import bcrypt from 'bcryptjs';
-import db from '../db/index.js';
-import { createToken, authMiddleware } from '../middleware/auth.js';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID as uuid } from 'crypto';
+import db, { now } from '../db/index.js';
+import { member, createToken, publicUser } from '../middleware/auth.js';
+import { Bad, h, str, limit, unlimit } from '../lib.js';
+import { dropImages, dropEmptyRooms } from '../cleanup.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const r = Router();
+const ID = /^[a-zA-Z0-9_]{4,20}$/;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const byLogin = db.prepare('SELECT * FROM users WHERE login_id = ?');
+const byId = db.prepare('SELECT * FROM users WHERE id = ?');
+const DUMMY = bcrypt.hashSync('no-such-user', 10);
 
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, path.join(__dirname, '../../uploads')),
-  filename: (req, file, cb) => cb(null, `avatar-${uuidv4()}-${file.originalname}`)
-});
-const upload = multer({ storage });
+const needId = (v) => { const s = str(v, 40); if (!ID.test(s)) throw new Bad('아이디는 영문·숫자·_ 로 4~20자예요.'); return s; };
+const needPw = (v) => { const s = String(v ?? ''); if (s.length < 8 || s.length > 72) throw new Bad('비밀번호는 8~72자로 정해 주세요.'); return s; };
+const needName = (v) => { const s = str(v, 20); if (s.length < 2) throw new Bad('이름(별명)은 2~20자로 적어 주세요.'); return s; };
+const needEmail = (v) => { const s = str(v, 120); if (!EMAIL.test(s)) throw new Bad('이메일 주소를 확인해 주세요.'); return s; };
 
-const router = Router();
+r.get('/check-id/:id', h((req, res) => {
+  limit(`chk:${req.ip}`, 60, 600000);
+  const id = needId(req.params.id);
+  res.json({ available: !byLogin.get(id) });
+}));
 
-const ID_REGEX = /^[a-zA-Z0-9_]+$/;
+r.post('/register', h((req, res) => {
+  limit(`reg:${req.ip}`, 10, 3600000, '가입 시도가 많아요. 한 시간 뒤에 다시 해 주세요.');
+  const b = req.body || {};
+  const login_id = needId(b.login_id), pw = needPw(b.password), name = needName(b.name), email = needEmail(b.email);
+  if (b.agree !== true) throw new Bad('이용약관과 개인정보 수집에 동의해 주세요.');
+  if (byLogin.get(login_id)) throw new Bad('이미 사용 중인 아이디예요.');
+  const id = uuid();
+  db.prepare('INSERT INTO users (id, login_id, password, name, email, created_at) VALUES (?,?,?,?,?,?)')
+    .run(id, login_id, bcrypt.hashSync(pw, 10), name, email, now());
+  const u = byId.get(id);
+  res.json({ user: publicUser(u), token: createToken(u) });
+}));
 
-// 아이디 중복 확인
-router.get('/check-id/:userId', (req, res) => {
-  const { userId } = req.params;
-  const trimmed = userId?.trim();
-  if (!trimmed || trimmed.length < 2) {
-    return res.status(400).json({ available: false, error: '아이디는 2글자 이상이어야 합니다.' });
-  }
-  if (!ID_REGEX.test(trimmed)) {
-    return res.status(400).json({ available: false, error: '아이디는 영문 대소문자, 숫자, _ 만 사용할 수 있습니다.' });
-  }
-  const exists = db.prepare('SELECT id FROM users WHERE email = ?').get(trimmed);
-  res.json({ available: !exists });
-});
+r.post('/login', h((req, res) => {
+  const login_id = str(req.body?.login_id, 40), pw = String(req.body?.password ?? '');
+  const key = `login:${login_id.toLowerCase()}`;
+  limit(`loginip:${req.ip}`, 60, 600000);
+  limit(key, 10, 600000, '로그인 시도가 많아요. 10분 뒤에 다시 해 주세요.');
+  const u = byLogin.get(login_id);
+  const ok = bcrypt.compareSync(pw, u?.password || DUMMY);
+  if (!u || !ok || u.status === 'withdrawn') throw new Bad('아이디 또는 비밀번호가 맞지 않아요.', 401);
+  if (u.status === 'suspended') throw new Bad('이용이 정지된 계정이에요. 고객센터로 문의해 주세요.', 403);
+  unlimit(key);
+  res.json({ user: publicUser(u), token: createToken(u) });
+}));
 
-router.post('/register', (req, res) => {
-  try {
-    const { email, password, name, recovery_email } = req.body;
-    if (!email || !password || !name) {
-      return res.status(400).json({ error: '아이디, 비밀번호, 이름은 필수입니다.' });
-    }
-    if (String(password).length < 8) {
-      return res.status(400).json({ error: '비밀번호는 최소 8자 이상이어야 합니다.' });
-    }
-    const trimmedId = String(email).trim();
-    if (!ID_REGEX.test(trimmedId)) {
-      return res.status(400).json({ error: '아이디는 영문 대소문자, 숫자, _ 만 사용할 수 있습니다.' });
-    }
-    const id = uuidv4();
-    const hashedPassword = bcrypt.hashSync(password, 10);
-    db.prepare(`
-      INSERT INTO users (id, email, password, name, role, recovery_email)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `).run(id, trimmedId, hashedPassword, name, 'client', recovery_email?.trim() || null);
+r.get('/me', member, h((req, res) => res.json(publicUser(req.user))));
 
-    const user = db.prepare('SELECT id, email, name, role, created_at FROM users WHERE id = ?').get(id);
-    const token = createToken({ id: user.id, role: user.role });
-    res.json({ user, token });
-  } catch (err) {
-    if (err.code === 'SQLITE_CONSTRAINT_UNIQUE' || String(err.message || '').includes('UNIQUE')) {
-      return res.status(400).json({ error: '이미 사용 중인 아이디입니다.' });
-    }
-    res.status(500).json({ error: err.message });
-  }
-});
+r.patch('/me', member, h((req, res) => {
+  db.prepare('UPDATE users SET name = ?, email = ? WHERE id = ?').run(needName(req.body?.name), needEmail(req.body?.email), req.user.id);
+  res.json(publicUser(byId.get(req.user.id)));
+}));
 
-router.post('/login', (req, res) => {
-  const { email, password } = req.body;
-  if (!email || !password) {
-    return res.status(400).json({ error: '아이디와 비밀번호를 입력해주세요.' });
-  }
-  const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
-  if (!user || !bcrypt.compareSync(password, user.password)) {
-    return res.status(401).json({ error: '아이디 또는 비밀번호가 올바르지 않습니다.' });
-  }
-  if (user.is_active === 0 || user.is_active === '0') {
-    db.prepare('UPDATE users SET is_active = 1 WHERE id = ?').run(user.id);
-    user.is_active = 1;
-  }
-  const { password: _, ...userWithoutPassword } = user;
-  const token = createToken({ id: user.id, role: user.role });
-  res.json({ user: userWithoutPassword, token });
-});
+r.post('/password', member, h((req, res) => {
+  limit(`pw:${req.user.id}`, 10, 600000);
+  const u = byId.get(req.user.id);
+  if (!bcrypt.compareSync(String(req.body?.current ?? ''), u.password)) throw new Bad('지금 비밀번호가 맞지 않아요.');
+  db.prepare('UPDATE users SET password = ?, token_ver = token_ver + 1 WHERE id = ?').run(bcrypt.hashSync(needPw(req.body?.next), 10), u.id);
+  res.json({ token: createToken(byId.get(u.id)) });
+}));
 
-// 비밀번호 찾기 1단계: 인증번호 요청
-router.post('/forgot-password', (req, res) => {
-  const { userId } = req.body;
-  if (!userId || !userId.trim()) {
-    return res.status(400).json({ error: '아이디를 입력해주세요.' });
-  }
-  const user = db.prepare('SELECT id, recovery_email FROM users WHERE email = ?').get(userId.trim());
-  if (!user) {
-    return res.status(400).json({ error: '존재하지 않는 아이디입니다.' });
-  }
-  if (!user.recovery_email || !user.recovery_email.trim()) {
-    return res.status(400).json({ error: '등록된 이메일이 없습니다. 비밀번호 찾기는 가입 시 이메일을 등록한 경우에만 이용 가능합니다.' });
-  }
-  const code = String(Math.floor(100000 + Math.random() * 900000));
-  const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString(); // 10분
-  const id = uuidv4();
-  db.prepare('DELETE FROM password_reset_codes WHERE user_id = ?').run(user.id);
-  db.prepare('INSERT INTO password_reset_codes (id, user_id, code, expires_at) VALUES (?, ?, ?, ?)').run(id, user.id, code, expiresAt);
-  // TODO: 실제 이메일 발송 (nodemailer 등). 개발용으로 콘솔 출력
-  console.log(`[비밀번호 찾기] ${user.recovery_email} → 인증번호: ${code} (10분 유효)`);
-  const response = { sent: true, message: '등록된 이메일로 인증번호를 발송했습니다.' };
-  if (process.env.APPOT_DEV_CODE === '1') response.devCode = code; // 로컬 테스트용
-  res.json(response);
-});
+// 탈퇴: 매물과 사진은 내리고, 개인정보는 지운다. 대화는 상대방을 위해 '탈퇴한 회원' 이름으로 남기고, 둘 다 탈퇴하면 지운다.
+r.post('/withdraw', member, h((req, res) => {
+  const u = byId.get(req.user.id);
+  if (u.role === 'admin') throw new Bad('관리자 계정은 탈퇴할 수 없어요.');
+  if (!bcrypt.compareSync(String(req.body?.password ?? ''), u.password)) throw new Bad('비밀번호가 맞지 않아요.');
+  db.transaction(() => {
+    db.prepare("UPDATE listings SET status = 'deleted', updated_at = ? WHERE seller_id = ?").run(now(), u.id);
+    db.prepare('DELETE FROM favorites WHERE user_id = ?').run(u.id);
+    db.prepare("UPDATE users SET login_id = ?, name = '탈퇴한 회원', email = NULL, password = '-', status = 'withdrawn', token_ver = token_ver + 1 WHERE id = ?")
+      .run(`gone_${u.id}`, u.id);
+  })();
+  db.prepare('SELECT id FROM listings WHERE seller_id = ?').all(u.id).forEach((l) => dropImages(l.id));
+  dropEmptyRooms();
+  res.json({ ok: true });
+}));
 
-// 비밀번호 찾기 2단계: 인증번호 확인 및 비밀번호 변경
-router.post('/reset-password', (req, res) => {
-  const { userId, code, newPassword } = req.body;
-  if (!userId || !code || !newPassword) {
-    return res.status(400).json({ error: '아이디, 인증번호, 새 비밀번호를 모두 입력해주세요.' });
-  }
-  if (String(newPassword).length < 8) {
-    return res.status(400).json({ error: '비밀번호는 최소 8자 이상이어야 합니다.' });
-  }
-  const user = db.prepare('SELECT id FROM users WHERE email = ?').get(userId.trim());
-  if (!user) {
-    return res.status(400).json({ error: '존재하지 않는 아이디입니다.' });
-  }
-  const row = db.prepare('SELECT * FROM password_reset_codes WHERE user_id = ? ORDER BY created_at DESC LIMIT 1').get(user.id);
-  if (!row || row.code !== String(code).trim()) {
-    return res.status(400).json({ error: '인증번호가 올바르지 않거나 만료되었습니다.' });
-  }
-  if (new Date(row.expires_at) < new Date()) {
-    db.prepare('DELETE FROM password_reset_codes WHERE user_id = ?').run(user.id);
-    return res.status(400).json({ error: '인증번호가 만료되었습니다. 다시 요청해주세요.' });
-  }
-  const hashed = bcrypt.hashSync(newPassword, 10);
-  db.prepare('UPDATE users SET password = ? WHERE id = ?').run(hashed, user.id);
-  db.prepare('DELETE FROM password_reset_codes WHERE user_id = ?').run(user.id);
-  res.json({ success: true, message: '비밀번호가 변경되었습니다.' });
-});
-
-router.get('/me', authMiddleware, (req, res) => {
-  const user = db.prepare('SELECT id, email, name, role, phone, avatar, bio, created_at, name_change_count, name_last_changed, email_last_changed FROM users WHERE id = ?').get(req.user.id);
-  if (!user) return res.status(404).json({ error: '사용자를 찾을 수 없습니다.' });
-  res.json(user);
-});
-
-const DAY_MS = 864e5;
-
-router.patch('/name', authMiddleware, (req, res) => {
-  const { name } = req.body;
-  const trimmed = String(name || '').trim();
-  if (!trimmed || trimmed.length < 2) {
-    return res.status(400).json({ error: '이름은 2글자 이상이어야 합니다.' });
-  }
-  const u = db.prepare('SELECT name_change_count, name_last_changed FROM users WHERE id = ?').get(req.user.id);
-  if (!u) return res.status(404).json({ error: '사용자를 찾을 수 없습니다.' });
-  let count = u.name_change_count ?? 0;
-  const lastChanged = u.name_last_changed ? new Date(u.name_last_changed) : null;
-  if (lastChanged && Date.now() - lastChanged.getTime() >= 14 * DAY_MS) count = 0;
-  if (count >= 2) return res.status(400).json({ error: '이름은 14일 내 최대 2회만 변경할 수 있습니다.' });
-  db.prepare('UPDATE users SET name = ?, name_change_count = ?, name_last_changed = ? WHERE id = ?')
-    .run(trimmed, count + 1, new Date().toISOString(), req.user.id);
-  const user = db.prepare('SELECT id, email, name, role, phone, avatar, bio, created_at, name_change_count, name_last_changed, email_last_changed FROM users WHERE id = ?').get(req.user.id);
-  res.json(user);
-});
-
-router.patch('/email', authMiddleware, (req, res) => {
-  const { email } = req.body;
-  const trimmed = String(email || '').trim();
-  if (!trimmed || trimmed.length < 2) {
-    return res.status(400).json({ error: '아이디는 2글자 이상이어야 합니다.' });
-  }
-  if (!ID_REGEX.test(trimmed)) {
-    return res.status(400).json({ error: '아이디는 영문 대소문자, 숫자, _ 만 사용할 수 있습니다.' });
-  }
-  const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(trimmed);
-  if (existing && existing.id !== req.user.id) {
-    return res.status(400).json({ error: '이미 사용 중인 아이디입니다.' });
-  }
-  const u = db.prepare('SELECT email_last_changed FROM users WHERE id = ?').get(req.user.id);
-  if (!u) return res.status(404).json({ error: '사용자를 찾을 수 없습니다.' });
-  const lastChanged = u.email_last_changed ? new Date(u.email_last_changed) : null;
-  if (lastChanged && Date.now() - lastChanged.getTime() < 30 * DAY_MS) {
-    return res.status(400).json({ error: '아이디는 30일 내 1회만 변경할 수 있습니다.' });
-  }
-  db.prepare('UPDATE users SET email = ?, email_last_changed = ? WHERE id = ?')
-    .run(trimmed, new Date().toISOString(), req.user.id);
-  const user = db.prepare('SELECT id, email, name, role, phone, avatar, bio, created_at, name_change_count, name_last_changed, email_last_changed FROM users WHERE id = ?').get(req.user.id);
-  res.json(user);
-});
-
-// 프로필 수정 (아바타, 소개)
-router.patch('/profile', authMiddleware, upload.single('avatar'), (req, res) => {
-  try {
-    const { bio } = req.body || {};
-    const updates = [];
-    const params = [];
-    if (req.file) {
-      updates.push('avatar = ?');
-      params.push(`/uploads/${req.file.filename}`);
-    }
-    if (bio !== undefined) {
-      updates.push('bio = ?');
-      params.push(String(bio).trim());
-    }
-    if (updates.length === 0) return res.status(400).json({ error: '수정할 내용이 없습니다.' });
-    params.push(req.user.id);
-    db.prepare(`UPDATE users SET ${updates.join(', ')} WHERE id = ?`).run(...params);
-    const user = db.prepare('SELECT id, email, name, role, phone, avatar, bio, created_at FROM users WHERE id = ?').get(req.user.id);
-    res.json(user);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// 비밀번호 변경 (로그인 상태)
-router.patch('/change-password', authMiddleware, (req, res) => {
-  const { currentPassword, newPassword } = req.body;
-  if (!currentPassword || !newPassword) {
-    return res.status(400).json({ error: '현재 비밀번호와 새 비밀번호를 입력해주세요.' });
-  }
-  if (String(newPassword).length < 8) {
-    return res.status(400).json({ error: '새 비밀번호는 최소 8자 이상이어야 합니다.' });
-  }
-  const user = db.prepare('SELECT password FROM users WHERE id = ?').get(req.user.id);
-  if (!user || !bcrypt.compareSync(currentPassword, user.password)) {
-    return res.status(401).json({ error: '현재 비밀번호가 일치하지 않습니다.' });
-  }
-  const hashed = bcrypt.hashSync(newPassword, 10);
-  db.prepare('UPDATE users SET password = ? WHERE id = ?').run(hashed, req.user.id);
-  res.json({ success: true, message: '비밀번호가 변경되었습니다.' });
-});
-
-// 회원 비활성화
-router.post('/deactivate', authMiddleware, (req, res) => {
-  try {
-    db.prepare('UPDATE users SET is_active = 0 WHERE id = ?').run(req.user.id);
-    res.json({ success: true });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// 회원 탈퇴
-router.post('/withdraw', authMiddleware, (req, res) => {
-  try {
-    db.prepare('DELETE FROM users WHERE id = ?').run(req.user.id);
-    res.json({ success: true });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-export default router;
+export default r;
